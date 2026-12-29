@@ -55,6 +55,10 @@ adb shell am start -n "$PKG/.MainActivity" || fail "could not start"
 # No server in this build: the app opens straight into on-phone mode, no sign-in.
 expect "Just look around with a demo store" 90; alive; shot first-open; screen "First open"
 tap "Just look around with a demo store" 6
+# The reveal: one finding at a time, then Home.
+expect "What you really kept" 90; alive; shot reveal; screen "Reveal"
+for _ in 1 2 3 4 5 6; do dump; if python3 "$HERE/ui.py" center "$OUT/ui.xml" "Got it" >/dev/null; then break; fi; tap "Next" 2; done
+shot reveal-last; screen "Reveal, last finding"; tap "Got it" 3
 expect "Profit after fees" 90; alive; seek "This week’s plan"; shot home; screen "Home with demo store"
 # Smart alerts on Home, and the one-time offer of phone notifications (Android asks for permission).
 to_top "Needs your attention"

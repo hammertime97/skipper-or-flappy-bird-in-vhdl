@@ -233,11 +233,12 @@ def forecasts(
     restock_now = restock_soon = 0.0
     for p in ranked:
         history = weekly_buckets(per_product[p.id], now, HISTORY_WEEKS)
-        for i, v in enumerate(history):
-            hist_total[i] += v * p.sell_price
         if p.id not in unlocked:
             items.append({"product": product_out(p), "locked": True})
             continue
+        # The same products as the forecast, so past and future compare.
+        for i, v in enumerate(history):
+            hist_total[i] += v * p.sell_price
         fc = forecast_weekly(uncensor(history, p.stock_qty, p.stock_known), horizon)
         plan = plan_stock(
             fc, p.stock_qty, p.incoming_qty, p.lead_time_days, now, fulfilment=p.fulfilment, stock_known=p.stock_known

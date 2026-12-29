@@ -789,8 +789,8 @@
     let now$ = 0, soon$ = 0;
     for (const p of ranked) {
       const history = weeklyBuckets(bySale.get(p.id) || [], histEnd, 104);
-      history.forEach((v, i) => { histTotal[i] += v * p.sell_price; });
       if (!unlocked.has(p.id)) { items.push({ product: p, locked: true }); continue; } // locked: no forecast needed
+      history.forEach((v, i) => { histTotal[i] += v * p.sell_price; }); // the same products as the forecast, so past and future compare
       const fc = cachedForecast(uncensor(history, p.stock_qty, p.stock_known), horizon, cache);
       const plan = planFor(p, fc, bySale.has(p.id), now);
       const feeUnit = st[p.id].fee_per_unit ?? p.sell_price * feeRate, unitProfit = p.sell_price - p.cost_price - feeUnit;

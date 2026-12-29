@@ -48,7 +48,7 @@
       "package": "com.stockpilot.app",
       "versionCode": 1,
       "adaptiveIcon": {
-        "backgroundColor": "#2A78D6",
+        "backgroundColor": "#0c1b33",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -74,7 +74,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#2a78d6",
+          "backgroundColor": "#0c1b33",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 120
         }
@@ -83,7 +83,7 @@
         "expo-notifications",
         {
           "icon": "./assets/images/notification-icon.png",
-          "color": "#2A78D6",
+          "color": "#0c1b33",
           "enableRemoteNotifications": false
         }
       ],

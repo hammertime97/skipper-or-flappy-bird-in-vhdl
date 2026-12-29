@@ -1,10 +1,11 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Linking, Platform, View } from 'react-native';
+import { Linking, Platform, Text, View } from 'react-native';
 import type { PurchasesPackage } from 'react-native-purchases';
 
+import { Sky, SkyText } from '@/components/sky';
 import { Bullets, Button, Card, ErrorBox, Loading, Row, Screen, T } from '@/components/ui';
-import { Spacing } from '@/constants/theme';
+import { DISPLAY, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, SERVER_ENABLED } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -89,14 +90,14 @@ export default function Paywall() {
 
   return (
     <Screen edges={[]}>
-      <View style={{ gap: Spacing.xs }}>
-        <T kind="title">{isPro ? 'You’re on Pro' : 'Sell smarter with Pro'}</T>
-        <T kind="secondary">
+      <Sky mood="up" skyStyle={{ padding: Spacing.lg, paddingBottom: Spacing.xl, gap: Spacing.xs }}>
+        <Text accessibilityRole="header" style={{ color: '#ffffff', fontFamily: DISPLAY, fontSize: 26, lineHeight: 34 }}>{isPro ? 'You’re on Pro' : 'Sell smarter with Pro'}</Text>
+        <SkyText style={{ fontWeight: '400', color: '#ffffff' }}>
           {SERVER_ENABLED
             ? 'Forecast every product, get your AI plan every week, and spot trends before your competitors.'
             : 'More products, every profit leak, and your full numbers.'}
-        </T>
-      </View>
+        </SkyText>
+      </Sky>
 
       {SERVER_ENABLED && !local && plans ? (
         <Card style={{ gap: Spacing.sm }}>

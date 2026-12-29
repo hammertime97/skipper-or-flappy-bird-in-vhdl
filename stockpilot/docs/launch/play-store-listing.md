@@ -19,7 +19,7 @@ No account. No setup. Your data stays on your phone.
 HOW IT WORKS
 1. Download your orders file from eBay, Amazon, Shopify, Etsy or TikTok Shop. StockPilot shows you exactly where to tap.
 2. Pick the file in StockPilot. It works out the columns by itself and shows what it found before saving anything.
-3. Get your plan: forecasts, reorder dates and supplier orders, in plain English.
+3. See what your numbers were hiding: what you really kept, what's slipping away, what runs out next. Then get your plan: forecasts, reorder dates and supplier orders, in plain English.
 
 WHAT YOU GET
 • Ask StockPilot: "Why did sales drop this week?" "How many water bottles did I sell in October?" "What if I raise the price by 10%?" Answers from your own numbers in seconds, with how it worked them out
@@ -59,7 +59,7 @@ Questions or ideas? [your contact email]
 **Privacy policy URL:** publish `privacy-policy.md` on a web page and paste its address. A free Google Site works.
 
 **Screenshots** (at least 2, phone, 1080×1920 or similar): take them on your phone with the big demo store loaded (Account → Load big demo store). Show these screens: Home (with "Needs your attention"), Ask StockPilot answering "Why did sales drop this week?", Profit leaks, Supplier orders, Money report, Forecast.
-**Feature graphic** (1024×500): the blue app icon on the left, with "Know what to reorder and when" on the right.
+**Feature graphic** (1024×500): the app icon (a white and orange plane at dusk) on the left, with "Know what to reorder and when" on the right.
 
 ## Data safety form
 

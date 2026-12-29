@@ -7,6 +7,7 @@ import { Badge, Bullets, Button, Card, Chips, ErrorBox, Loading, Row, Screen, T 
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 import { confirm as askFirst } from '@/lib/dialog';
 import { count } from '@/lib/format';
 import type { ImportGuide, ImportPreview, ImportResult, ImportSheet } from '@/lib/types';
@@ -26,6 +27,8 @@ export default function ImportScreen() {
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [overrides, setOverrides] = useState<Record<number, { kind?: string; mapping: Record<string, string> }>>({});
   const [result, setResult] = useState<ImportResult | null>(null);
+  const { local } = useAuth();
+  const [canReveal, setCanReveal] = useState(false);
   const [sampleOnReal, setSampleOnReal] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<Error | null>(null);
@@ -83,9 +86,15 @@ export default function ImportScreen() {
   const importNow = () =>
     run('confirm', async () => {
       if (!preview) return;
+      const first = (await api.dashboard()).kpis['30d'].revenue === 0;
       const sheets = Object.entries(overrides).map(([i, o]) => ({ index: Number(i), kind: o.kind, mapping: o.mapping }));
-      setResult(await api.confirmImport(preview.job_id, sheets));
+      const done = await api.confirmImport(preview.job_id, sheets);
+      setResult(done);
       setStep('done');
+      const sales = preview.sheets.some((sh, i) => (overrides[i]?.kind ?? sh.kind) === 'orders');
+      setCanReveal(local && sales);
+      // The first sales in: show what they say before anything else. This page waits underneath.
+      if (local && sales && first) router.push('/reveal');
     });
 
   // Made-up sales mixed into a real store would spoil its numbers.
@@ -177,10 +186,11 @@ export default function ImportScreen() {
 
       {step === 'done' && result ? (
         <>
-          <T kind="title">Done</T>
+          <T kind="title">Your file is in</T>
           <Card>
             <Bullets items={result.summary} />
           </Card>
+          {canReveal ? <Button title="See what we found" kind="secondary" onPress={() => router.push('/reveal')} /> : null}
           {result.needs_stock.length ? (
             <Card style={{ gap: Spacing.sm }}>
               <T style={{ fontWeight: '700' }}>Next: how many do you have?</T>

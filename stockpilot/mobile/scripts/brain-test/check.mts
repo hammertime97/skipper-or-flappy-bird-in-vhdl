@@ -11,6 +11,7 @@ const { Engine: E } = await import(`${LOCAL}engine.ts`);
 const { Facts } = await import(`${LOCAL}brain/facts.ts`);
 const { ask } = await import(`${LOCAL}brain/ask.ts`);
 const { findLeaks } = await import(`${LOCAL}brain/leaks.ts`);
+const { findFindings } = await import(`${LOCAL}brain/findings.ts`);
 const { findAlerts } = await import(`${LOCAL}brain/alerts.ts`);
 const { closeOrder, moneyReport, placeOrder, receiveByHand, setMonthCosts } = await import(`${LOCAL}ledger.ts`);
 const { parseNum } = await import(fileURLToPath(new URL('../../src/lib/format.ts', import.meta.url)));
@@ -259,6 +260,48 @@ const same = (what: string, got: unknown, want: unknown) => {
   same('costs cleared', s.costs, {});
 }
 for (const [typed, want] of [['12.99', 12.99], ['12,99', 12.99], ['1,234.50', 1234.5], ['1.234,50', 1234.5], ['1,234', 1234], ['$ 5', 5], ['0,5', 0.5], ['', null], ['abc', null]] as [string, number | null][]) same(`typing "${typed}"`, parseNum(typed), want);
+
+// ------------------------------------------------------------------ the first-import reveal
+{
+  const SHOW = process.env.SHOW_FINDINGS === '1';
+  const reveal = (name: string, store: any, pro = false) => {
+    const f = facts(store, pro), r = findFindings(f, findLeaks(f, null));
+    if (SHOW) console.log(`\n${name}`, r.items.map((x: any) => `\n  [${x.id}/${x.tone}] ${x.label}: ${Math.round(x.value * 100) / 100} ${x.unit} ${x.title}\n     ${x.body}`).join(''));
+    if (r.items.length > 5) fail(`${name}: ${r.items.length} findings are too many`);
+    if (new Set(r.items.map((x: any) => x.id)).size !== r.items.length) fail(`${name}: a finding shows twice`);
+    for (const x of r.items) {
+      if (!Number.isFinite(x.value) || /undefined|NaN|null|Infinity/.test(x.title + x.body)) fail(`${name}/${x.id}: broken text or number: ${x.value} ${x.title} ${x.body}`);
+      if (/\$0(\.00)? /.test(x.body)) fail(`${name}/${x.id}: talks about nothing: ${x.body}`);
+      if (x.body.length > 200) fail(`${name}/${x.id}: ${x.body.length} characters is a lot to read`);
+    }
+    return r.items.map((x: any) => x.id) as string[];
+  };
+  const keys = JSON.parse(readFileSync(`${LOCAL}generated/samples.json`, 'utf8')).map((x: { key: string }) => x.key);
+  for (const key of keys) {
+    const got = reveal(key, loadStore(key), key === 'bigstore');
+    if (got.length < 3) fail(`${key}: only ${got.length} findings (${got})`);
+  }
+  // Without costs, profit is never claimed; without stock counts, neither is running out.
+  const bare = loadStore('bigstore');
+  for (const p of bare.products) Object.assign(p, { cost_price: 0, stock_known: false, stock_qty: 0 });
+  const b = reveal('no costs, no stock', bare);
+  if (b.some((id) => ['kept', 'ads', 'runout', 'soldout'].includes(id)) || !b.includes('sales') || b.length < 3) fail(`no costs, no stock: ${b}`);
+  // A file from two months ago: its own last 30 days, and nothing about today.
+  const old = loadStore('ebay');
+  for (const x of old.sales) x.when -= 60 * DAY;
+  const o = reveal('old file', old);
+  if (o.some((id) => ['runout', 'soldout', 'ads', 'rising', 'next', 'leaks'].includes(id)) || !o.length) fail(`old file: ${o}`);
+  const loss = loadStore('ebay');
+  for (const p of loss.products) p.cost_price = p.sell_price;
+  const l = findFindings(facts(loss, false), findLeaks(facts(loss, false), null)).items[0];
+  if (l.id !== 'kept' || l.tone !== 'down' || l.value <= 0 || !/^lost/.test(l.title)) fail(`losing store: ${l.label} ${l.value} ${l.title}`);
+  const tiny = loadStore('ebay');
+  tiny.sales = tiny.sales.filter((x: any) => x.when > NOW - 4 * DAY);
+  reveal('four days of sales', tiny);
+  const none = loadStore('ebay');
+  none.sales = [];
+  if (reveal('no sales', none).length) fail('no sales: nothing to reveal');
+}
 
 console.log(failures ? `\n${failures} problem(s)` : 'brain check: all good');
 process.exit(failures ? 1 : 0);

@@ -2,10 +2,10 @@
  * Two more kinds of question for Ask StockPilot: how to do something in the app ("how do I import my sales?"),
  * and a few decisions sellers ask about (what to advertise, another channel, the biggest costs).
  */
-import { Engine as E } from '../engine';
+import { Engine as E, type LocalProduct } from '../engine';
 import { moneyReport } from '../ledger';
 import type { Answer } from './ask';
-import { channelName, DAY, fmtMoney, fmtNum, fmtPct, plural } from './facts';
+import { channelName, DAY, type Facts, fmtMoney, fmtNum, fmtPct, plural } from './facts';
 import type { Kit } from './more-answers';
 
 export type GuideIntent = 'app' | 'advertise' | 'new_channel' | 'costs' | 'per_day' | 'missing';
@@ -54,8 +54,23 @@ export const appAnswer = (t: string) => APP.find(([re]) => re.test(t)) ?? null;
 
 const list = (rows: string[]) => rows.map((r) => `• ${r}`).join('\n');
 
+export interface AdPick { product: LocalProduct; keeps: number; rising: boolean }
+
+/** Products worth paying to show: they keep enough per sale, already sell, aren't fading, and won't sell out. `wait` needs stock first. */
+export function adPicks(f: Facts, ids: Set<number> | null = null): { good: AdPick[]; wait: AdPick[] } {
+  const rows = f.F.items.flatMap((it) => {
+    const p = it.product;
+    if (it.locked || !it.stock_plan || !it.forecast || it.forecast.trend === 'declining' || (ids && !ids.has(p.id)) || p.cost_price <= 0) return [];
+    const ue = f.unitEconomics(p, f.now - 90 * DAY, f.now);
+    if (!ue || ue.units < 6 || ue.profit / ue.price < 0.25) return [];
+    const rising = it.forecast.trend === 'rising', days = it.stock_plan.stockout_in_days;
+    return [{ product: p, keeps: ue.profit, rising, score: ue.profit * Math.sqrt(ue.units) * (rising ? 1.4 : 1), enough: !p.stock_known || (p.stock_qty > 0 && (days == null || days > p.lead_time_days)) }];
+  }).sort((x, y) => y.score - x.score);
+  return { good: rows.filter((r) => r.enough).slice(0, 4), wait: rows.filter((r) => !r.enough).slice(0, 2) };
+}
+
 export function answerGuide(intent: GuideIntent, k: Kit): Answer | null {
-  const { t, f, target, tracked, A } = k, now = f.now, m = (v: number) => fmtMoney(v, f.cur);
+  const { t, f, target, A } = k, now = f.now, m = (v: number) => fmtMoney(v, f.cur);
   const ids = target?.ids ?? null, about = k.scope ? ` for ${k.scope}` : '';
 
   switch (intent) {
@@ -65,20 +80,13 @@ export function answerGuide(intent: GuideIntent, k: Kit): Answer | null {
     }
 
     case 'advertise': {
-      // Worth paying to show: keeps enough per sale, already sells, isn't fading, and won't sell out.
-      const rows = tracked
-        .map((it) => ({ it, ue: f.unitEconomics(it.product, now - 90 * DAY, now) }))
-        .filter((r) => r.ue && r.it.product.cost_price > 0 && r.ue.units >= 6 && r.ue.profit / r.ue.price >= 0.25 && r.it.forecast!.trend !== 'declining')
-        .map((r) => ({ ...r, days: r.it.stock_plan!.stockout_in_days, known: r.it.product.stock_known, lead: r.it.product.lead_time_days }));
-      const score = (r: (typeof rows)[number]) => r.ue!.profit * Math.sqrt(r.ue!.units) * (r.it.forecast!.trend === 'rising' ? 1.4 : 1);
-      const enough = (r: (typeof rows)[number]) => !r.known || (r.it.product.stock_qty > 0 && (r.days == null || r.days > r.lead));
-      const good = rows.filter(enough).sort((x, y) => score(y) - score(x)).slice(0, 4), wait = rows.filter((r) => !enough(r)).sort((x, y) => score(y) - score(x)).slice(0, 2);
+      const { good, wait } = adPicks(f, ids);
       if (!good.length && !wait.length) return A(`Nothing${about} is a clear pick for ads yet. A product should keep at least 25% after fees, sell steadily and have stock. Raising a thin margin first makes ads pay.`, undefined, ['What are my lowest-margin products?', 'What should I improve?'], [{ label: 'Profit calculator', href: '/calculator' }]);
       return A(
         (good.length
-          ? 'Best to advertise, because they leave room for ads, already sell, and have stock:\n' + list(good.map((r) => `${r.it.product.name}: keeps ${m(r.ue!.profit)} a sale, so pay ${m(r.ue!.profit / 2)} or less in ads per sale${r.it.forecast!.trend === 'rising' ? '. Sales are rising' : ''}`))
+          ? 'Best to advertise, because they leave room for ads, already sell, and have stock:\n' + list(good.map((r) => `${r.product.name}: keeps ${m(r.keeps)} a sale, so pay ${m(r.keeps / 2)} or less in ads per sale${r.rising ? '. Sales are rising' : ''}`))
           : 'Your best candidates for ads need stock first.') +
-          (wait.length ? `\nRestock before you advertise: ${wait.map((r) => r.it.product.name).join(' and ')}.` : ''),
+          (wait.length ? `\nRestock before you advertise: ${wait.map((r) => r.product.name).join(' and ')}.` : ''),
         'I looked for products that keep 25% or more after cost and fees, sold at least 6 in 90 days, aren’t slowing, and won’t sell out before new stock can arrive. Half the profit on ads leaves you the other half.',
         ['How much can I spend on ads?', 'Which day sells the most?'],
         [{ label: 'Profit calculator', href: '/calculator' }, { label: 'Write a listing', href: '/ai/listing' }],

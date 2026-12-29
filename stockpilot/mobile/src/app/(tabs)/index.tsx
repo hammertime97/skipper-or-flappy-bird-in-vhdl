@@ -4,8 +4,9 @@ import { Linking, Pressable, Text, View } from 'react-native';
 
 import { BarChart } from '@/components/charts';
 import { Icon, type IconName } from '@/components/icons';
-import { Button, Card, changeText, Empty, ErrorBox, ListCard, ListRow, Loading, Row, Screen, Section, T, type Tone } from '@/components/ui';
-import { Radius, Spacing } from '@/constants/theme';
+import { CountUp, FlightPath, moodOf, Sky, SkyButton, skyPad, SkyText } from '@/components/sky';
+import { Button, Card, changeText, ErrorBox, ListCard, ListRow, Loading, Row, Screen, Section, T, type Tone } from '@/components/ui';
+import { DISPLAY, Radius, SkyColors, Spacing } from '@/constants/theme';
 import { useApi } from '@/hooks/use-api';
 import { useTheme } from '@/hooks/use-theme';
 import { api, DEMO, GET_APP_URL } from '@/lib/api';
@@ -54,6 +55,7 @@ export default function DashboardScreen() {
     try {
       await api.seedDemo();
       await refreshAll();
+      if (local) router.push('/reveal');
     } finally {
       setSeeding(false);
     }
@@ -77,26 +79,31 @@ export default function DashboardScreen() {
         <Card style={{ gap: Spacing.sm, borderColor: c.tint, borderWidth: 1.5 }}>
           <T style={{ fontWeight: '700' }}>This is a sample store. Tap anything!</T>
           <T kind="secondary">To try your own sales file: the gear at the top, then Import. It stays in your browser.</T>
-          {GET_APP_URL ? <Button title="Get the app" onPress={() => Linking.openURL(GET_APP_URL)} /> : null}
+          <Button title="Show me what StockPilot found" onPress={() => router.push('/reveal')} />
+          {GET_APP_URL ? <Button title="Get the app" kind="secondary" onPress={() => Linking.openURL(GET_APP_URL)} /> : null}
         </Card>
       ) : null}
       {loading ? <Loading /> : null}
       {error ? <ErrorBox error={error} onRetry={refresh} /> : null}
 
       {data && data.inventory.skus === 0 ? (
-        <Empty
-          title="Know what to order, and what you really earn"
-          body="Bring in your sales from eBay, Amazon, Shopify, Etsy, TikTok Shop or Excel. We show you where to click."
-          action={
-            <View style={{ gap: Spacing.sm, alignSelf: 'stretch' }}>
-              <Button title="Import my sales (2 minutes)" onPress={() => router.push('/import')} />
-              <Button title="Just look around with a demo store" kind="secondary" onPress={seed} loading={seeding} />
-              <T style={{ color: c.tint, fontWeight: '600', textAlign: 'center', padding: Spacing.sm }} onPress={() => router.push('/product/edit')}>
+        <Sky
+          mood="up"
+          ground={
+            <View style={{ padding: Spacing.lg, gap: Spacing.sm }}>
+              <SkyButton title="Import my sales (2 minutes)" onPress={() => router.push('/import')} />
+              <SkyButton title="Just look around with a demo store" quiet onPress={seed} loading={seeding} />
+              <Text accessibilityRole="link" style={{ color: SkyColors.soft, fontWeight: '600', textAlign: 'center', padding: Spacing.sm }} onPress={() => router.push('/product/edit')}>
                 Add a product by hand
-              </T>
+              </Text>
             </View>
-          }
-        />
+          }>
+          <View style={[skyPad, { gap: Spacing.sm, paddingTop: Spacing.xl }]}>
+            <Text style={{ color: '#ffffff', fontFamily: DISPLAY, fontSize: 27, lineHeight: 36 }}>Know what to order, and what you really earn</Text>
+            <SkyText style={{ fontWeight: '400', fontSize: 15, lineHeight: 22 }}>Bring in your sales from eBay, Amazon, Shopify, Etsy, TikTok Shop or Excel. We show you where to click.</SkyText>
+          </View>
+          <FlightPath values={[2, 2.4, 2.1, 3, 2.8, 3.9, 5]} height={110} label="A plane climbing over the horizon" />
+        </Sky>
       ) : null}
 
       {data && data.inventory.skus > 0 ? (
@@ -169,54 +176,61 @@ export default function DashboardScreen() {
   );
 }
 
-/** The headline: profit first, with sales, orders and items under it. */
+/** The headline: profit first, the sales flying across the sky, then sales, orders and items under the horizon. */
 function Results({ data, cur }: { data: Dashboard; cur: string }) {
-  const c = useTheme();
   const [period, setPeriod] = useState<'7d' | '30d'>('7d');
   const k = data.kpis[period];
-  const soft = 'rgba(255,255,255,0.8)';
   const cells: [string, string, number | null][] = [
     ['Sales', money(k.revenue, cur), k.change.revenue],
     ['Orders', num(k.orders), k.change.orders],
     ['Items sold', num(k.units), k.change.units],
   ];
+  // Whole days only (today isn't over), and a month smoothed over 3 days so the path reads as a trend.
+  const days = data.daily.slice(0, -1).map((d) => d.revenue);
+  const path = period === '7d' ? days.slice(-7) : days.map((_, i) => { const near = days.slice(Math.max(0, i - 1), i + 2); return near.reduce((a, v) => a + v, 0) / near.length; });
   return (
-    <View style={{ backgroundColor: c.hero, borderRadius: Radius.lg, padding: Spacing.lg, gap: Spacing.md }}>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <Text style={{ color: soft, fontSize: 14, fontWeight: '600' }}>Profit after fees</Text>
-        <Row gap={2} style={{ backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: Radius.pill, padding: 2 }}>
-          {(['7d', '30d'] as const).map((p) => (
-            <Pressable
-              key={p}
-              accessibilityRole="button"
-              accessibilityState={{ selected: p === period }}
-              accessibilityLabel={p === '7d' ? 'Last 7 days' : 'Last 30 days'}
-              onPress={() => setPeriod(p)}
-              style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: Radius.pill, backgroundColor: p === period ? '#ffffff' : 'transparent' }}>
-              <Text style={{ color: p === period ? '#12406f' : '#ffffff', fontSize: 13, fontWeight: '700' }}>{p === '7d' ? '7 days' : '30 days'}</Text>
-            </Pressable>
-          ))}
+    <Sky
+      mood={moodOf(k.change.profit)}
+      ground={
+        <View style={{ padding: Spacing.lg, gap: Spacing.md }}>
+          <Row style={{ alignItems: 'flex-start' }}>
+            {cells.map(([label, value, ch]) => (
+              <View key={label} style={{ flex: 1, gap: 1 }}>
+                <Text style={{ color: SkyColors.soft, fontSize: 13 }}>{label}</Text>
+                <Text style={{ color: '#ffffff', fontSize: 17, fontFamily: DISPLAY }} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
+                {ch !== null ? <Text style={{ color: SkyColors.soft, fontSize: 12 }}>{changeText(ch)}</Text> : null}
+              </View>
+            ))}
+          </Row>
+          {data.inventory.cost_missing ? (
+            <Text style={{ color: SkyColors.soft, fontSize: 13 }}>Looks higher than it is: {count(data.inventory.cost_missing, 'product')} {data.inventory.cost_missing === 1 ? 'has' : 'have'} no cost price yet.</Text>
+          ) : null}
+        </View>
+      }>
+      <View style={skyPad}>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <SkyText>Profit after fees</SkyText>
+          <Row gap={2} style={{ backgroundColor: SkyColors.line, borderRadius: Radius.pill, padding: 2 }}>
+            {(['7d', '30d'] as const).map((p) => (
+              <Pressable
+                key={p}
+                accessibilityRole="button"
+                accessibilityState={{ selected: p === period }}
+                accessibilityLabel={p === '7d' ? 'Last 7 days' : 'Last 30 days'}
+                onPress={() => setPeriod(p)}
+                style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: Radius.pill, backgroundColor: p === period ? '#ffffff' : 'transparent' }}>
+                <Text style={{ color: p === period ? SkyColors.ink : '#ffffff', fontSize: 13, fontWeight: '700' }}>{p === '7d' ? '7 days' : '30 days'}</Text>
+              </Pressable>
+            ))}
+          </Row>
         </Row>
-      </Row>
-      <View>
-        <Text style={{ color: '#ffffff', fontSize: 38, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{money(k.profit, cur)}</Text>
-        <Text style={{ color: soft, fontSize: 14 }}>
+        <CountUp value={k.profit} format={(v) => money(v, cur)} numberOfLines={1} />
+        <SkyText style={{ fontWeight: '400' }}>
           {k.change.profit === null ? 'No earlier sales to compare with' : `${changeText(k.change.profit)} on the ${period === '7d' ? 'week' : '30 days'} before`}
-        </Text>
+        </SkyText>
       </View>
-      <Row style={{ alignItems: 'flex-start' }}>
-        {cells.map(([label, value, ch]) => (
-          <View key={label} style={{ flex: 1 }}>
-            <Text style={{ color: soft, fontSize: 13 }}>{label}</Text>
-            <Text style={{ color: '#ffffff', fontSize: 18, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{value}</Text>
-            {ch !== null ? <Text style={{ color: soft, fontSize: 12 }}>{changeText(ch)}</Text> : null}
-          </View>
-        ))}
-      </Row>
-      {data.inventory.cost_missing ? (
-        <Text style={{ color: soft, fontSize: 13 }}>Looks higher than it is: {count(data.inventory.cost_missing, 'product')} {data.inventory.cost_missing === 1 ? 'has' : 'have'} no cost price yet.</Text>
-      ) : null}
-    </View>
+      <FlightPath values={path} label={`Your sales, day by day, over the last ${period === '7d' ? '7' : '30'} days`} />
+    </Sky>
   );
 }
 

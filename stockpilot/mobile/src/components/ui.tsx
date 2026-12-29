@@ -17,7 +17,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '@/components/icons';
-import { Radius, Spacing } from '@/constants/theme';
+import { DISPLAY, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { ApiError } from '@/lib/api';
 import type { StockStatus } from '@/lib/types';
@@ -123,8 +123,8 @@ export function Button({
   style?: StyleProp<ViewStyle>;
 }) {
   const c = useTheme();
-  const bg = kind === 'primary' ? c.tint : 'transparent';
-  const fg = kind === 'primary' ? c.tintText : kind === 'danger' ? c.critical : c.tint;
+  const bg = kind === 'primary' ? c.action : 'transparent';
+  const fg = kind === 'primary' ? c.actionText : kind === 'danger' ? c.critical : c.tint;
   return (
     <Pressable
       accessibilityRole="button"
@@ -177,9 +177,9 @@ export function Chips<V extends string>({
             onPress={() => onChange(o.value)}
             style={[
               styles.chip,
-              { borderColor: active ? c.tint : c.border, backgroundColor: active ? c.tint : c.surface },
+              { borderColor: active ? c.action : c.border, backgroundColor: active ? c.action : c.surface },
             ]}>
-            <Text style={{ color: active ? c.tintText : c.text, fontWeight: '600', fontSize: 13 }}>{o.label}</Text>
+            <Text style={{ color: active ? c.actionText : c.text, fontWeight: '600', fontSize: 13 }}>{o.label}</Text>
           </Pressable>
         );
       })}
@@ -405,7 +405,7 @@ const styles = StyleSheet.create({
   screen: { padding: Spacing.lg, gap: Spacing.lg, paddingBottom: Spacing.xxl * 2 },
   card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: Radius.md, padding: Spacing.lg },
   button: {
-    minHeight: 46,
+    minHeight: 48,
     paddingHorizontal: Spacing.lg,
     borderRadius: Radius.sm,
     borderWidth: 1,
@@ -416,7 +416,7 @@ const styles = StyleSheet.create({
   input: { borderWidth: 1, borderRadius: Radius.sm, paddingHorizontal: Spacing.md, paddingVertical: 10, fontSize: 16 },
   chip: { borderWidth: 1, borderRadius: Radius.pill, paddingHorizontal: 14, paddingVertical: 7 },
   listRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md, minHeight: 56 },
-  listIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  listIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   pill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -430,11 +430,11 @@ const styles = StyleSheet.create({
 });
 
 const textStyles = StyleSheet.create({
-  title: { fontSize: 26, fontWeight: '800' },
-  heading: { fontSize: 18, fontWeight: '700' },
+  title: { fontSize: 24, lineHeight: 31, fontFamily: DISPLAY },
+  heading: { fontSize: 17, lineHeight: 23, fontFamily: DISPLAY },
   body: { fontSize: 15, lineHeight: 21 },
   secondary: { fontSize: 14, lineHeight: 20 },
   muted: { fontSize: 13 },
   label: { fontSize: 13, fontWeight: '600' },
-  hero: { fontSize: 24, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  hero: { fontSize: 22, lineHeight: 30, fontFamily: DISPLAY },
 });

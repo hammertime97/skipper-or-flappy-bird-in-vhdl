@@ -19,6 +19,7 @@ const PATHS = {
   right: 'M9 5l7 7-7 7',
   check: 'M5 12.5l4.5 4.5L19 7.5',
   alert: 'M12 4l9 16H3zM12 10v4M12 17h.01',
+  close: 'M6 6l12 12M18 6L6 18',
   bolt: 'M13 2L5 14h6l-1 8 8-12h-6z',
 } as const;
 

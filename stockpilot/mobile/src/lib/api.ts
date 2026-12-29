@@ -24,6 +24,7 @@ import type {
 
 import type { AlertReport } from '@/local/brain/alerts';
 import type { Answer, AskContext } from '@/local/brain/ask';
+import type { FindingReport } from '@/local/brain/findings';
 import type { LeakReport } from '@/local/brain/leaks';
 import type { MonthCosts, MonthReport } from '@/local/ledger';
 
@@ -147,6 +148,8 @@ const remoteApi = {
 
   // The on-phone brain. A server build answers these on the phone too (see setLocalApi); here they say so.
   leaks: (): Promise<LeakReport> => Promise.reject(onPhoneOnly()),
+  /** The few facts worth showing right after a first import. */
+  findings: (): Promise<FindingReport> => Promise.reject(onPhoneOnly()),
   alerts: (): Promise<AlertReport> => Promise.reject(onPhoneOnly()),
   /** Supplier orders the seller placed: they count as on the way until they arrive. */
   purchaseOrders: (): Promise<OpenOrder[]> => Promise.reject(onPhoneOnly()),

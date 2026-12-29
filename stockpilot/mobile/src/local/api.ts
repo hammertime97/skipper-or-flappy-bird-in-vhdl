@@ -26,6 +26,7 @@ import type {
 import { findAlerts } from './brain/alerts';
 import { ask as brainAsk } from './brain/ask';
 import { Facts, type FcData } from './brain/facts';
+import { findFindings } from './brain/findings';
 import { findLeaks, type LeakReport } from './brain/leaks';
 import { Engine as E, ENGINE_CONFIG as CFG, type Analysis, type Extracted, type LocalProduct, type LocalStore, type Row } from './engine';
 import { closeOrder, moneyReport, orders, placeOrder, receiveByHand, setMonthCosts } from './ledger';
@@ -396,7 +397,9 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
     products: async (q = '') => {
       const ql = q.toLowerCase(), ps = E.activeProducts(store).filter((p) => !ql || `${p.name} ${p.sku} ${p.category}`.toLowerCase().includes(ql));
       const st = E.productStats(store, ps, wallNow());
-      return ps.map((p) => productOut(p, st[p.id]));
+      // The forecast's days left where there is one, so Stock says the same as every other screen.
+      const days = new Map((await forecastsRaw()).items.map((it: { product: LocalProduct; stock_plan?: { stockout_in_days: number | null } }) => [it.product.id, it.stock_plan?.stockout_in_days]));
+      return ps.map((p) => productOut(p, { ...st[p.id], days_of_stock: days.get(p.id) ?? st[p.id].days_of_stock }));
     },
     product: async (id) => {
       const p = byId(id);
@@ -632,6 +635,10 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
       const b = await brainState(), all = b.leaks;
       if (plan === 'pro') return all;
       return { ...all, items: all.items.slice(0, FREE_LEAKS), locked_count: Math.max(0, all.items.length - FREE_LEAKS) };
+    },
+    findings: async () => {
+      const b = await brainState();
+      return findFindings(b.facts, b.leaks);
     },
     alerts: async () => {
       const b = await brainState();

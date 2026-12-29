@@ -1,12 +1,13 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { BarChart } from '@/components/charts';
 import { ExportButton } from '@/components/export-button';
 import { InsightSections, ProTeaser } from '@/components/insights';
+import { CountUp, Sky, SkyText } from '@/components/sky';
 import { Button, Card, Chips, Empty, ErrorBox, Input, Loading, More, Row, Screen, T } from '@/components/ui';
-import { Radius, Spacing } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import { useApi } from '@/hooks/use-api';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
@@ -117,18 +118,17 @@ function MonthCard({ r, cur, onSaved }: { r: MonthReport; cur: string; onSaved: 
     ['Shipping', -r.shipping],
     ['Other', -r.other],
   ];
-  const soft = 'rgba(255,255,255,0.8)';
   return (
     <>
-      <View style={{ backgroundColor: r.net < 0 ? c.critical : c.hero, borderRadius: Radius.lg, padding: Spacing.lg }}>
-        <Text style={{ color: soft, fontSize: 14, fontWeight: '600' }}>
+      <Sky mood={r.net < 0 ? 'down' : 'up'} skyStyle={{ padding: Spacing.lg, paddingBottom: 48 }}>
+        <SkyText>
           What’s left in {monthName(r.month)}{r.so_far ? ', so far' : ''}
-        </Text>
-        <Text style={{ color: '#ffffff', fontSize: 38, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{money(r.net, cur)}</Text>
-        <Text style={{ color: soft, fontSize: 14 }}>
+        </SkyText>
+        <CountUp value={r.net} format={(v) => money(v, cur)} numberOfLines={1} />
+        <SkyText style={{ fontWeight: '400', color: '#ffffff' }}>
           {r.revenue > 0 ? `${Math.round((r.net / r.revenue) * 100)}% of what customers paid · ${count(r.orders, 'order')}` : 'No sales in this month'}
-        </Text>
-      </View>
+        </SkyText>
+      </Sky>
       <Card style={{ gap: Spacing.sm }}>
         <Row style={{ justifyContent: 'space-between' }}>
           <T style={{ fontWeight: '700' }}>Sales</T>
