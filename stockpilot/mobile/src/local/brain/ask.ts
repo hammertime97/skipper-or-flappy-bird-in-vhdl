@@ -7,6 +7,7 @@
 import { Engine as E, type LocalProduct, type LocalSale } from '../engine';
 import { findAlerts } from './alerts';
 import { change, changeWord, DAY, dayLabel, Facts, fmtMoney, fmtNum, fmtPct, inDays, perWeek, plural, type Agg } from './facts';
+import { answerGuide, appAnswer, GUIDE_RULES, type GuideIntent } from './guide';
 import { findLeaks } from './leaks';
 import { answerMore, MORE_RULES, type MoreIntent } from './more-answers';
 import { cap, inP, lastNDays, Matcher, normalise, parseCount, parseMetric, parsePeriods, parsePriceChange, previousPeriod, type Metric, type Period, type Target } from './nlu';
@@ -14,7 +15,7 @@ import { cap, inP, lastNDays, Matcher, normalise, parseCount, parseMetric, parse
 export type Intent =
   | 'greet' | 'help' | 'why' | 'whatif' | 'price' | 'leaks' | 'attention' | 'runout' | 'reorder' | 'cash' | 'stockout' | 'dead'
   | 'bundle' | 'forecast' | 'compare' | 'how_doing' | 'weekday' | 'rank' | 'fees' | 'stock_value' | 'channels' | 'trends'
-  | 'unsupported' | 'metric' | 'product' | MoreIntent;
+  | 'unsupported' | 'metric' | 'product' | MoreIntent | GuideIntent;
 
 export interface AskContext {
   intent?: Intent;
@@ -35,28 +36,28 @@ export interface Answer {
 
 const RULES: [Intent, RegExp][] = [
   ['greet', /^(hi|hello|hey|yo|hiya|good (morning|afternoon|evening)|thanks|thank you|thx|cheers|ok|okay|great|cool|nice|awesome|perfect)\b[\s!.,]*(stockpilot|there|a lot|so much|mate)?[\s!.]*$/],
-  ['help', /\bwhat can you (do|answer|tell)|\bhelp\b|\bwhat (do|can|should) i ask|\bhow do(es)? (this|you) work|\bwhat do you know/],
-  ['unsupported', /\b(customer'?s?'? (names?|emails?|address(es)?)|who (bought|buys|are my customers)|refunds?|returns?\b|reviews?|ratings?|shipping cost|postage cost|conversion rate|traffic|page views|visitors)\b/],
+  ['help', /\bwhat can you (do|answer|tell)|^(please )?help( me)?( please)?[.!?]*$|\bi need help\b|\bwhat (do|can|should) i ask|\bhow do(es)? (this|you) work|\bwhat do you know/],
+  ['unsupported', /\b(customer'?s?'? (names?|emails?|address(es)?)|(best|top|repeat|loyal|returning|my) (customers?|buyers?)|^(customers?|buyers?)$|who (bought|buys|are my customers)|refunds?|returns?\b|reviews?|ratings?|shipping cost|postage cost|conversion rate|traffic|page views|visitors)\b/],
   ['why', /\bwhy\b|\bwhat (happened|caused|went wrong|changed)|\bthe reason\b|\bexplain (the|my|why)|\bhow come\b/],
   ['whatif', /\bwhat if\b|\b(raise|increase|lower|drop|cut|reduce|set|change|put)\b.*\b(to|by) [$£€]?\d|\bif i (raise|increase|lower|drop|cut|put|change|charge|sell|discount)|\b(raise|increase|lower|drop|cut|reduce|change) (the |my )?prices?\b|\bput (the )?price (up|down)|\b\d+ ?% (off|discount|more|less|higher|lower|cheaper)/],
-  ['price', /\bwhat price|\bwhich price|\bhow much should i (charge|sell|ask|price)|\bwhat (should|do) i (charge|price)|\bprice (should i|to sell|for)|\bwhat to charge|\bunderpriced|\boverpriced|\bright price|\bbest price|\bpricing\b/],
+  ['price', /\bwhat price|\bwhich price|\bhow much should i (charge|sell|ask|price)|\bwhat (should|do) i (charge|price)|\bprice (should i|to sell|for)|\bwhat to charge|\bunderpriced|\boverpriced|\bright price|\bbest price|\bpricing\b|\bhow (do|can|should) i price\b|\bprice\b.*\b(too|high enough|low enough)\b|\bprice (change|increase|rise)s?\b|\bshould i (discount|put .* on sale)\b/],
   ['leaks', /\bleak|\blosing money|\blose money|\blost money|\bwhere am i losing|\bwast(e|ing)|\bmoney (going|disappearing)|\bunprofitable|\bat a loss\b|\bbleeding|\bprofit leaks?\b/],
   ['runout', /\bwhen (will|does|is|do)\b.*\b(run out|sell out|be out|out of stock|run low)|\bhow long (will|does|do|until)\b.*\b(last|stock)|\bdays of stock|\bweeks of stock|\bdays left|\bhow much stock (is )?left/],
   ['cash', /\b(cash|budget|money) (do i need|needed|for (re)?stock|for (the )?orders|to restock|to reorder)|\bhow much (will|do|would) (the |my )?(re)?orders? cost|\brestock budget|\bcost to restock/],
-  ['reorder', /\breorder|\bre-order|\brestock|\border more|\brunning (low|out)|\brun out|\bbuy more|\bwhat (should|do|must) i (need to )?(order|buy|stock)|\bhow (many|much) (should|do) i (order|buy)|\bstock up|\btop up|\breplenish|\bsupplier orders?|\bwhat to order/],
+  ['reorder', /\breorder|\blow (on )?(stock|inventory)|\bstock (is |are )?low|\bneed (more )?stock|\balmost (out|gone)|\bre-order|\brestock|\border more|\brunning (low|out)|\brun out|\bbuy more|\bwhat (should|do|must) i (need to )?(order|buy|stock)|\bhow (many|much) (should|do) i (order|buy)|\bstock up|\btop up|\breplenish|\bsupplier orders?|\bwhat to order/],
   ['stockout', /\bout of stock|\bsold out|\bstock-?outs?|\bno stock/],
-  ['attention', /\b(needs? (my )?attention|urgent|worry|worried|concern|problems?|issues?|anything wrong|going wrong|alerts?|warnings?|anything (i should|to) (know|do|watch)|what should i (do|focus on|work on)|priorit|to-?do|today'?s? (list|tasks)|focus (on )?(today|this week))\b/],
-  ['dead', /\bnot selling|\bdead stock|\bslow(est)?[- ]?(mov|sell)|\bslow sellers?|\bstuck|\btied up|\bclearance|\bclear (out|stock)|\bovers?tock|\btoo much stock|\bget rid of|\bliquidat|\bnot moving|\bnever sold|\b(stop selling|discontinue|delist)|\bwhat (should|can|could) i (discount|clear|put on sale|remove|drop)\b/],
+  ['attention', /\b(needs? (my )?attention|urgent|worry|worried|concern|problems?|issues?|anything wrong|going wrong|alerts?|warnings?|anything (i should|to) (know|do|watch)|what (should|do|must) i (need to |have to )?(do|focus on|work on)|priorit|to-?do|today'?s? (list|tasks)|focus (on )?(today|this week))\b/],
+  ['dead', /\bnot selling|\bdead stock|\bslow(est)?[- ]?(mov|sell)|\bslow sellers?|\bstuck|\bclearance|\bclear (out|stock)|\bovers?tock|\btoo much stock|\bget rid of|\bliquidat|\bnot moving|\bnever sold|\b(stop selling|discontinue|delist)|\bwhat (should|can|could) i (discount|clear|put on sale|remove|drop)\b/],
   ['bundle', /\btogether|\bbundles?\b|\bpairs? (well)?|\bcross-?sell|\bupsell|\bfrequently bought/],
   ['forecast', /\bnext (week|month|\d+ weeks|few weeks)|\bforecast|\bpredict|\bexpect(ed)?\b|\bwill i (sell|make|earn)|\bcoming (week|weeks|month)|\bin the future|\bprojection|\bgoing to (sell|make)|\bhow (many|much) will/],
-  ['weekday', /\b(best|busiest|worst|quietest|slowest|strongest) (day|days|weekday)|\bwhich day|\bwhat day (of the week|do i sell|sells)|\bday of (the )?week/],
+  ['weekday', /\b(best|busiest|worst|quietest|slowest|strongest) (day|days|weekday)|\bwhich day|\bwhat day (of the week|do i sell|sells)|\bday of (the )?week|\bwhen (should|do|is).*\b(post|promote|launch|advertise|run ads|sell (the )?most|best time)\b/],
   ['compare', /\bcompar|\bvs\.?\b|\bversus\b|\bdifference between|\bbetter than|\bworse than|\bagainst\b/],
-  ['how_doing', /\bhow (am i|are we|is (my|the) (store|shop|business)|did (i|we) do|('?s|is) (it|business|everything|my store|my shop) (going|doing))|\bhow'?s (business|my (store|shop|business)|it going)|\bsummary\b|\boverview\b|\breport\b|\bupdate me\b|\bstatus\b/],
+  ['how_doing', /\bhow (am i|are we|is (my|the) (store|shop|business)|did (i|we) do|did (i|we) have an? (good|bad|ok|great)|was (it|this|last \w+) (a )?(good|bad)|('?s|is) (it|business|everything|my store|my shop) (going|doing))|\bhow'?s (business|my (store|shop|business)|it going)|\bsummary\b|\boverview\b|\breport\b|\bupdate me\b|\bstatus\b|\b(did|have) (i|we) (had |have )?an? (good|bad|ok|great) (day|week|month|year)|\bwas \w+( \w+)? (a )?(good|bad) (day|week|month|year)/],
   ['channels', /\b(which|what|best|top|worst) (channel|platform|marketplace|site)|\bwhere (do|did|should) i sell (best|most)|\bby (channel|platform|marketplace)|\bper (channel|platform)|\b(channel|platform|marketplace) (split|breakdown|comparison)/],
-  ['rank', /\b(top|best|worst|bottom|most|least|highest|lowest|biggest|smallest|weakest|strongest|leading|popular)\b/],
-  ['fees', /\bfees?\b|\bcommission|\bcharges\b/],
-  ['stock_value', /\bstock (value|worth)|\bworth of (my )?(stock|inventory)|\binventory (value|worth)|\bvalue of (my )?(stock|inventory)|\bhow much stock (do i have|have i got)|\bunits on hand|\bhow much is my (stock|inventory)/],
-  ['trends', /\btrend(ing|s)?\b|\bbooming|\bwhat (else |new )?(should|could|can) i (sell|add|stock)|^new products?\??$|\bnew products? (to|ideas?)|\bproduct ideas?|\bwhat'?s hot|\bviral|\bwhat to sell/],
+  ['rank', /\b(top|best|worst|bottom|most|least|highest|lowest|biggest|smallest|weakest|strongest|leading|popular)\b|\b(sales|revenue|profit|orders|units|margin) (by|per) (product|item|category|supplier)\b/],
+  ['fees', /\bfees?\b|\bpay(ing)? (to )?(ebay|amazon|etsy|shopify|tik ?tok)\b|\b(ebay|amazon|etsy|shopify|tik ?tok) (take|takes|charge|charges|taking)\b|\bcommission|\bcharges\b/],
+  ['stock_value', /\btied up\b|\bstock (value|worth)|\b(stock|inventory) of everything|\b(all|total|whole) (my )?(stock|inventory)|^(my )?(stock|inventory)( levels?| list)?\??$|\bworth of (my )?(stock|inventory)|\binventory (value|worth)|\bvalue of (my )?(stock|inventory)|\bhow much stock (do i have|have i got)|\bunits on hand|\bhow much is my (stock|inventory)/],
+  ['trends', /\btrend(ing|s)?\b|\bbooming|\bwhat (else |new )?(should|could|can) i (sell|add|stock)|^new products?\??$|\bnew products? (to|ideas?)|\bproduct ideas?|\bwhat'?s hot|\bviral|\bwhat to sell|\b(find|source|discover)\b.*\bproducts?\b|\bwhat products? (should|could|can) i (sell|add|try)/],
   ['metric', /\bhow (much|many)|\bwhat (was|were|is|are) (my|the|our)\b|\btotal\b|\brevenue|\bprofit|\bsales\b|\bsold\b|\bmade\b|\bearn|\bturnover|\btakings|\bmargin|\borders\b|\bunits\b|\bprofitab|\bmaking (any |good )?money|\bmoney am i making/],
 ];
 
@@ -100,7 +101,11 @@ export function ask(question: string, f: Facts, prev: AskContext | null, tools: 
   if (more === 'have' && /\b(out of|not in) stock\b/.test(t)) more = null;
   if (more) intents = [...new Set<Intent>([more, ...intents])];
   // A follow-up: "and last month?", "what about the yoga mats?", or just "September?".
-  const followUp = !!prev?.intent && (FOLLOW_UP.test(t) || (!intents.length && !target && !!(periods.length || channelT)));
+  // How to use the app, and the decisions in guide.ts, read the whole sentence: they win over single words.
+  const how = appAnswer(t), guide: GuideIntent | null = how ? 'app' : intents[0] === 'why' || intents[0] === 'whatif' ? null : (GUIDE_RULES.find(([, re]) => re.test(t))?.[0] ?? null);
+  if (how) target = null;
+  if (guide) intents = [...new Set<Intent>([guide, ...intents])];
+  const followUp = !!prev?.intent && !guide && (FOLLOW_UP.test(t) || (!intents.length && !target && !!(periods.length || channelT)));
   if (prev?.target && !target && PRONOUN.test(t)) target = { ...prev.target, ids: new Set(prev.target.ids) };
   let intent: Intent;
   if (followUp && prev?.intent && (!intents.length || intents.every((i) => i === 'metric' || i === 'compare'))) {
@@ -151,11 +156,13 @@ export function ask(question: string, f: Facts, prev: AskContext | null, tools: 
     general: ['What needs my attention?', 'Where am I losing money?', 'Why did sales change this week?'],
   };
 
-  if (MORE_RULES.some(([i]) => i === intent)) {
-    const a = answerMore(intent as MoreIntent, { t, f, target, single, tracked, period, channel, scope: scope(), A });
+  const special = (i: Intent) => i === 'app' || GUIDE_RULES.some(([x]) => x === i) || MORE_RULES.some(([x]) => x === i);
+  if (special(intent)) {
+    const kit = { t, f, target, single, tracked, period, channel, scope: scope(), A };
+    const a = intent === 'app' || GUIDE_RULES.some(([x]) => x === intent) ? answerGuide(intent as GuideIntent, kit) : answerMore(intent as MoreIntent, kit);
     if (a) return a;
     // It lacked something (a product, a month): fall back to what else the question could be.
-    intent = intents.find((i) => i !== intent && !MORE_RULES.some(([x]) => x === i)) ?? (target ? 'product' : periods.length || channelT ? 'metric' : ('unknown' as Intent));
+    intent = intents.find((i) => i !== intent && !special(i)) ?? (target ? 'product' : periods.length || channelT ? 'metric' : ('unknown' as Intent));
     if ((ctx.intent === 'fact' || ctx.intent === 'have') && !target && !periods.length && !channelT && (intent as string) === 'unknown') return A('I can’t find that product in your store. Check the name in Stock, or add it there first.', undefined, ['What are my best sellers?', 'What should I reorder?'], [{ label: 'Stock', href: '/inventory' }]);
     ctx.intent = intent;
   }
@@ -188,7 +195,7 @@ export function ask(question: string, f: Facts, prev: AskContext | null, tools: 
     case 'unsupported':
       return A(
         "Your sales files don't include that, so I can't answer it truthfully. " +
-          (/(return|refund)/.test(t) ? 'Returns and refunds aren’t in most order exports. If a product gets many returns, lower its stock count when they come back and I’ll adjust.' : /(customer|who bought)/.test(t) ? 'I keep no buyer names or contact details (for privacy, they’re dropped on import).' : /(traffic|visitor|conversion|page)/.test(t) ? 'Your platform’s own dashboard shows visitors.' : ''),
+          (/(return|refund)/.test(t) ? 'Returns and refunds aren’t in most order exports. If a product gets many returns, lower its stock count when they come back and I’ll adjust.' : /(customer|buyer|who bought)/.test(t) ? 'I keep no buyer names or contact details (for privacy, they’re dropped on import).' : /(traffic|visitor|conversion|page)/.test(t) ? 'Your platform’s own dashboard shows visitors.' : ''),
         undefined,
         ['Where am I losing money?', 'How is my store doing?', 'What should I reorder?'],
       );
@@ -391,7 +398,8 @@ export function ask(question: string, f: Facts, prev: AskContext | null, tools: 
         const p = f.byId.get(r.id)!, ux = r.x?.units ?? 0, uy = r.y?.units ?? 0;
         const px = ux ? r.x!.revenue / ux : 0, py = uy ? r.y!.revenue / uy : 0;
         const bits = [`${m(r.diff >= 0 ? r.diff : -r.diff)} ${r.diff >= 0 ? 'more' : 'less'} (${fmtNum(ux)} sold vs ${fmtNum(uy)})`];
-        if (!ux && p.stock_known && p.stock_qty <= 0) bits.push('it sold out');
+        if (p.stage === 'archived') bits.push('you archived it');
+        else if (!ux && p.stock_known && p.stock_qty <= 0) bits.push('it sold out');
         else if (ux < uy && p.stock_known && p.stock_qty <= 0) bits.push('it ran out of stock');
         if (px && py && Math.abs(px / py - 1) >= 0.05) bits.push(`price ${px < py ? 'down' : 'up'} ${fmtPct(Math.abs(px / py - 1))} (${m(py)} → ${m(px)})`);
         return `${p.name}: ${bits.join('; ')}`;
@@ -495,6 +503,7 @@ export function ask(question: string, f: Facts, prev: AskContext | null, tools: 
       if (met === 'margin') rows = rows.filter(([, a]) => a.revenue >= Math.max(20, total * 0.005) && a.costMissingUnits < a.units);
       rows.sort((x, y) => (asc ? val(x[1]) - val(y[1]) : val(y[1]) - val(x[1])));
       if (!rows.length) return A(`No sales${forScope()} ${inP(p)}.`);
+      if (groupBy !== 'product' && rows.length === 1 && /^No /.test(String(rows[0][0]))) return A(`Your products have no ${groupBy} yet, so I can’t split sales that way. Add one with “Edit product”, or import a file with a ${groupBy} column.`, undefined, sug.general, [{ label: 'Stock', href: '/inventory' }]);
       const label = (k: string | number) => (typeof k === 'number' ? name(k) : k);
       const fmtV = (a: Agg) => (met === 'margin' ? `${fmtPct(val(a))} margin (${m(a.profit)} profit)` : met === 'units' ? `${fmtNum(a.units)} sold (${m(a.revenue)})` : met === 'orders' ? `${fmtNum(a.orders)} orders` : met === 'profit' ? `${m(a.profit)} profit (${fmtNum(a.units)} sold)` : `${m(a.revenue)} (${fmtNum(a.units)} sold, ${m(a.profit)} profit)`);
       const what = groupBy === 'product' ? 'products' : groupBy === 'category' ? 'categories' : 'suppliers';
@@ -593,6 +602,7 @@ export function ask(question: string, f: Facts, prev: AskContext | null, tools: 
       const p = period ?? lastNDays(now, 30), prevP = previousPeriod(p, now);
       const a = aggOf(p), b = aggOf(prevP), met = ctx.metric ?? 'revenue';
       if (!a.units) {
+        if (channel && !f.channels().includes(channel)) return A(`There are no ${channelLabel(channel)} sales in here. If you sell there, import its orders file. If not, ask “Should I sell on ${channelLabel(channel)}?”`, undefined, [`Should I sell on ${channelLabel(channel)}?`, 'What are my best sellers?'], [{ label: 'Import sales', href: '/import' }]);
         const last = ids ? Math.max(...[...ids].map((id) => f.lastSoldAt(id) ?? 0)) : f.lastSale ?? 0;
         if (f.firstSale && p.to <= f.firstSale) return A(`Your sales here only start on ${dayLabel(f.firstSale)}. Import an older file from your shop to see earlier days.`, undefined, sug.general, [{ label: 'Import sales', href: '/import' }]);
         return A(`No sales${forScope()} ${inP(p)}.${last ? ` The last one was on ${dayLabel(last)}.` : ''}`, undefined, target ? sug.product(target.label) : sug.general);

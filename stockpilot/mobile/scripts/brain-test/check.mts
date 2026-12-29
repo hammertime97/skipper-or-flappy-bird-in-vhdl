@@ -111,6 +111,37 @@ const UNDERSTANDS: [string, string, ((a: any) => string | null)?][] = [
   ['last 14 days', 'metric', has(/last 14 days/)],
   ['may sales', 'metric', has(/in May/)],
   ['how is ebay doing', 'metric', has(/on eBay/)],
+  ['which products should I advertise', 'advertise', has(/a sale, so pay \$/)],
+  ['should I sell on tiktok', 'new_channel', has(/a sale \(now \$/)],
+  ['what are my biggest costs', 'costs', has(/Platform fees: \$/)],
+  ['how many sales a day do I get', 'per_day', has(/On an average day/)],
+  ['products without cost', 'missing'],
+  ['what do I need to do this week', 'attention'],
+  ['did I have a good week', 'how_doing'],
+  ['low stock', 'reorder'],
+  ['sales by category', 'rank', has(/categories by revenue/)],
+  ['which product makes me the most money', 'rank', has(/by profit/)],
+  ['how much is tied up in stock', 'stock_value', has(/at cost/)],
+  ['how much do I pay ebay', 'fees', has(/on eBay/)],
+  ['total revenue 2026', 'metric', has(/in 2026 so far/)],
+  ['best customers', 'unsupported'],
+  ['how do I import my sales', 'app', has(/orders file/)],
+  ['how do I add a product', 'app', has(/\+ Add/)],
+  ['how do I move to a new phone', 'app', has(/Save a backup/)],
+  ['how do I cancel my subscription', 'app', has(/Google Play/)],
+  ['is my data safe', 'app', has(/stay on this device/)],
+  ['what is pro', 'app', has(/600/)],
+  ['how much does pro cost', 'app'],
+  ['how can I get more sales', 'improve'],
+  ['are you chatgpt', 'app'],
+  ['what should I do every day', 'attention'],
+  ['which products need a price change', 'price'],
+  ['how do I get more orders', 'improve'],
+  ['how can I reduce costs', 'improve'],
+  ['what is a good profit margin', 'define', has(/25%/)],
+  ['where can I find products to sell', 'trends'],
+  ['what products should I add', 'trends'],
+  ['help me choose what to order', 'reorder'],
 ];
 // An order on its way and last month's own costs, for the questions about them.
 {
@@ -125,6 +156,18 @@ for (const [q, intent, check] of UNDERSTANDS) {
   if (a.ctx.intent !== intent) fail(`"${q}": understood as ${a.ctx.intent}, expected ${intent}`);
   const why = check?.(a);
   if (why) fail(`"${q}": ${why}\n${a.text}`);
+  // Every button under an answer has to lead somewhere.
+  for (const s of a.suggestions) if (ask(s, big, a.ctx, TOOLS).ctx.intent === ('unknown' as string)) fail(`the button “${s}” under "${q}" isn't understood`);
+}
+
+// Archiving a best seller: the money it made stays in every total, and nothing advises selling it any more.
+{
+  const s = loadStore('ebay'), id = facts(s, true).sales.at(-1)!.pid, before = E.dashboard(s, NOW).kpis['30d'].revenue;
+  s.products.find((p: any) => p.id === id)!.stage = 'archived';
+  const f = facts(s, true), after = E.dashboard(s, NOW).kpis['30d'].revenue, name = f.byId.get(id)!.name;
+  if (Math.abs(before - after) > 0.01) fail(`archiving changed the last 30 days from ${before} to ${after}`);
+  if (Math.abs(f.agg(NOW - 30 * 86400000, NOW).revenue - before) > 0.01) fail('archiving changed what Ask StockPilot adds up');
+  for (const q of ['which products should I advertise', 'what should I reorder', 'which products are growing', 'how do I make more money', 'products under 60% margin', 'should I sell on tiktok']) if (ask(q, f, null, TOOLS).text.includes(name)) fail(`"${q}" still suggests an archived product`);
 }
 
 // ------------------------------------------------------------------ 2. leaks and alerts find the demo store's planted problems

@@ -694,7 +694,9 @@
   const activeProducts = (store) => store.products.filter((p) => p.stage === 'active').sort((a, b) => a.name.localeCompare(b.name));
 
   function dashboard(store, now) {
-    const products = activeProducts(store), byId = new Map(products.map((p) => [p.id, p])), t = feeTable(store.user.fees);
+    const products = activeProducts(store), t = feeTable(store.user.fees);
+    // Money that came in still counts after a product is archived.
+    const byId = new Map(store.products.filter((p) => p.stage !== 'idea').map((p) => [p.id, p]));
     const pct = (c, p) => (p === 0 ? null : (c - p) / p);
     const win = (a, b) => {
       const rows = store.sales.filter((s) => s.when >= a && s.when < b && byId.has(s.pid));

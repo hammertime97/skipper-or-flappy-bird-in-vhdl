@@ -24,6 +24,17 @@ def test_products_sales_dashboard(client, auth):
     assert detail["weekly_units"][-1] == 3 and "stock_plan" in detail
 
 
+def test_archiving_a_product_keeps_the_money_it_made(client, auth):
+    h, _ = auth
+    p = client.post("/products", headers=h, json={"sku": "A1", "name": "Widget", "cost_price": 2, "sell_price": 10, "stock_qty": 50}).json()
+    client.post("/sales", headers=h, json={"product_id": p["id"], "quantity": 3})
+    client.delete(f"/products/{p['id']}", headers=h)
+    dash = client.get("/dashboard", headers=h).json()
+    assert dash["kpis"]["7d"]["revenue"] == 30 and dash["kpis"]["7d"]["profit"] == 24
+    assert sum(d["revenue"] for d in dash["daily"]) == 30
+    assert dash["inventory"]["units_on_hand"] == 0 and dash["top_sellers"] == []
+
+
 def test_other_users_products_are_hidden(client, auth):
     h, _ = auth
     p = client.post("/products", headers=h, json={"sku": "S", "name": "Secret"}).json()

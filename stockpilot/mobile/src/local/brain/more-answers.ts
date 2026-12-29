@@ -15,12 +15,12 @@ export type MoreIntent =
 
 /** Checked before the general rules, in this order. */
 export const MORE_RULES: [MoreIntent, RegExp][] = [
-  ['define', /^(what (is|are|does|do you mean by)|explain|define|meaning of) (an? )?(roas|overstock(ed)?|dead stock|safety stock|break[- ]?even( roas| price)?|(profit )?margin|aov|average order value|drop ?ship(ping)?|lead time|sku|profit leaks?)( mean)?\??$/],
+  ['define', /\b(good|normal|healthy|average) (profit )?margin\b|^(what (is|are|does|do you mean by)|explain|define|meaning of) (an? )?(roas|overstock(ed)?|dead stock|safety stock|break[- ]?even( roas| price)?|(profit )?margin|aov|average order value|drop ?ship(ping)?|lead time|sku|profit leaks?)( mean)?\??$/],
   ['tax', /\btax(es)?\b|\bvat\b|\bself[- ]assessment/],
   ['incoming', /\bon (the|its|their) way\b|\b(deliver(y|ies)|shipments?)\b.*\b(arriv|due|coming|late|here)|\b(has|have|did|when|is|are)\b.*\b(orders?|deliver(y|ies)|shipments?)\b.*\b(arriv|coming|due|late|here)|\bincoming\b|\bwhat (did|have) i order(ed)?\b(?! from me)|\bopen orders\b|\bwhere('s| is| are) my (orders?|deliver|shipments?)/],
   ['ads_max', /\b(can|could|should) i (spend|pay)\b.*\b(ads?|advertis\w*|marketing)\b|\b(run|try|start|buy)(ning)? (an? |some |more )?(ads?|advertis\w*)\b|\b(max(imum)?|most) (ad|cpa|cost per)/],
   ['net', /\b(ads?|advertising|marketing|expenses)\b.*\b(cost|spen[dt]|last|this|in)\b|\bspen[dt](ing)? on (ads?|advertising|marketing)|\bad spend\b|\b(after|minus|including|with) (ads?|advertising|all (my )?costs?|everything|expenses)\b|\bnet (profit|income)\b|\bbottom line\b|\bexpenses\b|\bwhat('s| is) (really )?left\b/],
-  ['improve', /\b(how (can|do|could|to|should)|ways? to|tips?|ideas? (to|for)|help me|advice)\b.*\b(increas\w*|grow|boost|improve|scale|more (money|sales|profit|revenue)|make more|sell more|earn more|do better)\b|\bmake more (money|sales|profit)\b/],
+  ['improve', /\b(how (can|do|could|to|should)|ways? to|tips?|ideas? (to|for)|help me|advice)\b.*\b(increas\w*|grow|boost|improve|scale|more (money|sales|orders|customers|buyers|profit|revenue)|make more|sell more|earn more|do better)\b|\bmake more (money|sales|profit)\b|\bwhat (should|can|could) i improve\b|\b(can|could) (i|we) sell more\b|\b(reduce|cut|lower|save on) (my |the )?(costs?|expenses|spending)\b/],
   ['growth', /\b(am i|are we|is (my|the|our) (business|store|shop|company)) (doing better|growing|getting (bigger|better)|shrinking)|\b(than|vs|versus|against|on|from) (the same (time|month|period) )?last year\b|\byear (over|on) year\b|\byoy\b|\bare (my |our )?sales (growing|going up|increasing|falling|dropping|going down)\b/],
   ['growing', /\b(growing|rising|taking off|gaining|picking up|going up|on the rise|heating up)\b/],
   ['fading', /\b(dying|declining|fading|falling|slowing( down)?|going down|losing steam|cooling|dropping)\b/],
@@ -35,7 +35,7 @@ export const MORE_RULES: [MoreIntent, RegExp][] = [
   ['fact', /^(what('?s| is| are| was)? )?(the |my |current )?(price|cost|sku|supplier|lead time)s? (of|for)\b|\bhow much (does|do|did|is|are)\b.*\b(cost|sell for|go for)\b|\bwhat do i pay for\b|\bhow much do i (pay|sell)\b.*\bfor\b|\bwho (supplies|makes|sells me)\b|\bwhere do i (buy|get|order)\b/],
 ];
 
-interface Kit {
+export interface Kit {
   t: string;
   f: Facts;
   target: Target | null;
@@ -91,7 +91,7 @@ export function answerMore(intent: MoreIntent, k: Kit): Answer | null {
       if (!a.units) return A(`Nothing${about} sold in the last 90 days, so I can’t say what ads it could carry. The calculator can, from your price and cost.`, undefined, ['What are my best sellers?'], [{ label: 'Profit calculator', href: '/calculator' }]);
       const per = a.profit / a.units, price = a.revenue / a.units;
       if (per <= 0) return A(`Don’t advertise${about}: each sale already loses ${m(-per)} before ads. Fix the price first.`, undefined, ['Where am I losing money?'], [LEAKS]);
-      const best = !ids ? [...f.aggBy(p.from, p.to, (s) => s.pid).entries()].filter(([, x]) => x.units >= 6 && !x.costMissingUnits).sort((x, y) => y[1].profit / y[1].units - x[1].profit / x[1].units).slice(0, 3) : [];
+      const best = !ids ? [...f.aggBy(p.from, p.to, (s) => s.pid).entries()].filter(([id, x]) => f.active(id) && x.units >= 6 && !x.costMissingUnits).sort((x, y) => y[1].profit / y[1].units - x[1].profit / x[1].units).slice(0, 3) : [];
       return A(
         `${single ? single.name : ids ? `A sale from ${k.scope}` : 'On average, a sale'} leaves ${m(per)} after cost and fees. That’s the most you can pay in ads per sale before you lose money; aim for half (${m(per / 2)}).` +
           `\nIn an ad manager: break even at a ROAS of ${(price / per).toFixed(1)}, a good target is ${((price / per) * 2).toFixed(1)}.` +
@@ -130,7 +130,7 @@ export function answerMore(intent: MoreIntent, k: Kit): Answer | null {
       if (out.length) steps.push(`Restock what’s sold out: ${out.slice(0, 2).map((it) => it.product.name).join(' and ')}${out.length > 2 ? ` and ${out.length - 2} more` : ''}. Customers still want ${out.length === 1 ? 'it' : 'them'}.`);
       const price = L.items.filter((l) => (l.kind === 'loss' || l.kind === 'thin_margin' || l.kind === 'price_slip') && l.product_name && l.monthly > 0).sort((a, b) => b.monthly - a.monthly);
       if (price.length) steps.push(`Fix the price of ${price[0].product_name}: ${price[0].short.charAt(0).toLowerCase()}${price[0].short.slice(1)}. About ${m(price[0].monthly)} a month${price.length > 1 ? `, and ${plural(price.length - 1, 'more product')} like it` : ''}.`);
-      const a90 = [...f.aggBy(now - 30 * DAY, now, (s) => s.pid).entries()].filter(([id, x]) => x.units >= 8 && x.profit > 0 && (f.byId.get(id)!.stock_qty > x.units || f.byId.get(id)!.fulfilment === 'dropship')).sort((x, y) => y[1].profit / y[1].units - x[1].profit / x[1].units);
+      const a90 = [...f.aggBy(now - 30 * DAY, now, (s) => s.pid).entries()].filter(([id, x]) => f.active(id) && x.units >= 8 && x.profit > 0 && (f.byId.get(id)!.stock_qty > x.units || f.byId.get(id)!.fulfilment === 'dropship')).sort((x, y) => y[1].profit / y[1].units - x[1].profit / x[1].units);
       if (a90.length) steps.push(`Push ${f.byId.get(a90[0][0])!.name}: it leaves ${m(a90[0][1].profit / a90[0][1].units)} a sale and it’s in stock. A short video or an ad under ${m(a90[0][1].profit / a90[0][1].units / 2)} per sale pays off.`);
       const pairs = (E.bundles(f.store, f.products, now).pairs ?? []) as { a: { name: string }; b: { name: string } }[];
       if (pairs.length) steps.push(`Bundle ${pairs[0].a.name} with ${pairs[0].b.name}: customers already buy them together.`);
@@ -159,6 +159,7 @@ export function answerMore(intent: MoreIntent, k: Kit): Answer | null {
     case 'fading': {
       const up = intent === 'growing', cur = f.aggBy(now - 28 * DAY, now, (s) => s.pid, ids), old = f.aggBy(now - 56 * DAY, now - 28 * DAY, (s) => s.pid, ids);
       const rows = [...new Set([...cur.keys(), ...old.keys()])]
+        .filter(f.active)
         .map((id) => ({ p: f.byId.get(id)!, a: cur.get(id)?.units ?? 0, b: old.get(id)?.units ?? 0 }))
         .filter((r) => (up ? r.a >= 6 && r.a >= r.b * 1.25 : r.b >= 6 && r.a <= r.b * 0.75))
         .sort((x, y) => (up ? y.a - y.b - (x.a - x.b) : y.b - y.a - (x.b - x.a)));
@@ -189,7 +190,7 @@ export function answerMore(intent: MoreIntent, k: Kit): Answer | null {
     case 'margin_list': {
       const n = Number(/(\d+)\s*(%|percent)/.exec(t)?.[1]), over = /\b(over|above|more|higher)\b/.test(t);
       if (!/\bmargin|\bprofit|\bkeep|\bearn/.test(t) || !(n >= 0)) return null;
-      const rows = [...f.aggBy(now - 90 * DAY, now, (s) => s.pid, ids).entries()].filter(([, a]) => a.revenue > 0 && !a.costMissingUnits).map(([id, a]) => ({ p: f.byId.get(id)!, r: a.profit / a.revenue, a })).filter((x) => (over ? x.r * 100 > n : x.r * 100 < n)).sort((a, b) => (over ? b.r - a.r : a.r - b.r));
+      const rows = [...f.aggBy(now - 90 * DAY, now, (s) => s.pid, ids).entries()].filter(([id, a]) => f.active(id) && a.revenue > 0 && !a.costMissingUnits).map(([id, a]) => ({ p: f.byId.get(id)!, r: a.profit / a.revenue, a })).filter((x) => (over ? x.r * 100 > n : x.r * 100 < n)).sort((a, b) => (over ? b.r - a.r : a.r - b.r));
       if (!rows.length) return A(`No product${about} that sold in the last 90 days keeps ${over ? 'more' : 'less'} than ${n}% after fees.`, undefined, ['What are my lowest-margin products?']);
       return A(`${plural(rows.length, 'product keeps', 'products keep')} ${over ? 'more' : 'less'} than ${n}% of the price after cost and fees:\n` + list(rows.slice(0, 8).map((x) => `${x.p.name}: ${fmtPct(x.r)}, ${m(x.a.profit / x.a.units)} a sale`)) + andMore(rows.length, 8), 'From what each product really sold for in the last 90 days.', ['Where am I losing money?', `What price should I charge for ${rows[0].p.name}?`], [LEAKS]);
     }
@@ -210,8 +211,8 @@ export function answerMore(intent: MoreIntent, k: Kit): Answer | null {
     }
 
     case 'count': {
-      const sold = f.aggBy(now - 30 * DAY, now, (s) => s.pid, ids).size, out = inScope.filter((p) => p.stock_known && p.stock_qty <= 0).length;
-      return A(`You have ${plural(inScope.length, 'product')}${about}. ${fmtNum(sold)} sold in the last 30 days${out ? `, and ${fmtNum(out)} ${out === 1 ? 'is' : 'are'} sold out` : ''}.`, undefined, ['What’s not selling?', 'What’s out of stock?', 'How much is my stock worth?'], [{ label: 'Stock', href: '/inventory' }]);
+      const sold = f.aggBy(now - 30 * DAY, now, (s) => s.pid, ids).keys(), soldNow = [...sold].filter(f.active).length, out = inScope.filter((p) => p.stock_known && p.stock_qty <= 0).length;
+      return A(`You have ${plural(inScope.length, 'product')}${about}. ${fmtNum(soldNow)} sold in the last 30 days${out ? `, and ${fmtNum(out)} ${out === 1 ? 'is' : 'are'} sold out` : ''}.`, undefined, ['What’s not selling?', 'What’s out of stock?', 'How much is my stock worth?'], [{ label: 'Stock', href: '/inventory' }]);
     }
 
     case 'have': {
@@ -278,6 +279,7 @@ const DEFINITIONS: [RegExp, string, string[]?, { label: string; href: string }?]
   [/overstock/, 'Overstocked means you have more than 12 weeks of stock at today’s pace. It isn’t lost, but the cash is stuck: pause reordering it.', ['What’s not selling?']],
   [/dead stock/, 'Dead stock is what you hold but nobody bought in the last 30 days. Bundle it, discount it, or list it somewhere else.', ['What’s not selling?']],
   [/safety stock/, 'Safety stock is the few extra units in each order, so a busy week or a late delivery doesn’t leave you sold out.', ['What should I reorder?']],
+  [/(good|normal|healthy|average) (profit )?margin/, 'As a rule of thumb, keep 25% or more after the product and fees. Under 10% is thin, because one return wipes out several sales, and 35% or more leaves room for ads.', ['What are my lowest-margin products?', 'What is my margin?']],
   [/margin/, 'Margin is the part of the price you keep after paying for the product and the platform’s fee. At a $20 price with $6 left, it’s 30%.', ['What is my margin?', 'What are my lowest-margin products?']],
   [/aov|average order/, 'Average order value is your sales divided by the number of orders. Bundles and “add one more” offers raise it.', ['What’s my average order value?', 'Which products sell together?']],
   [/drop ?ship/, 'Dropshipping means your supplier ships straight to the customer and you hold no stock. I then warn you when the supplier is running out instead of telling you to order.', ['What needs my attention?']],

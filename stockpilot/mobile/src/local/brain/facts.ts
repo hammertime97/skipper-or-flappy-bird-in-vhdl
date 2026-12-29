@@ -74,8 +74,9 @@ export const channelName = (key: string) => CHANNEL_NAMES[key] ?? key;
 
 export class Facts {
   readonly products: LocalProduct[];
+  /** Every product with a history, archived ones too: past sales stay in the totals. */
   readonly byId: Map<number, LocalProduct>;
-  /** Sales of active products before now, oldest first. */
+  /** Sales before now, oldest first. */
   readonly sales: LocalSale[];
   readonly firstSale: number | null;
   readonly lastSale: number | null;
@@ -91,7 +92,7 @@ export class Facts {
     readonly limit: number,
   ) {
     this.products = E.activeProducts(store);
-    this.byId = new Map(this.products.map((p) => [p.id, p]));
+    this.byId = new Map(store.products.filter((p) => p.stage !== 'idea').map((p) => [p.id, p]));
     this.sales = store.sales.filter((s) => s.when < now && this.byId.has(s.pid)).sort((a, b) => a.when - b.when);
     this.firstSale = this.sales.length ? this.sales[0].when : null;
     this.lastSale = this.sales.length ? this.sales[this.sales.length - 1].when : null;
@@ -103,6 +104,9 @@ export class Facts {
     const f = this.feeT[E.channelKey(s.channel)] ?? { pct: 0, fixed: 0 };
     return (s.qty * s.price * f.pct) / 100 + f.fixed;
   }
+
+  /** Still for sale: advice only makes sense for these. */
+  active = (id: number) => this.byId.get(id)?.stage === 'active';
 
   channelOf = (s: LocalSale) => E.channelKey(s.channel);
 

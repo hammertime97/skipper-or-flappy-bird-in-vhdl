@@ -91,7 +91,8 @@ def dashboard(session: Session, user: User, now: datetime | None = None) -> dict
     """KPIs for the home screen. Plain arithmetic, no AI."""
     now = now or utcnow()
     products = active_products(session, user.id)
-    by_id = {p.id: p for p in products}
+    # Money that came in still counts after a product is archived.
+    by_id = {p.id: p for p in session.exec(select(Product).where(Product.user_id == user.id, Product.stage == "active"))}
     sales = sales_since(session, user.id, now - timedelta(days=60))
     table = fees.fee_table(user.channel_fees)
 

@@ -78,6 +78,8 @@ export function parsePeriods(t: string, now: number): Period[] {
       add(m.index, now - 14 * DAY, now, 'the last 2 weeks');
     }],
     [/\bthis year\b|\byear to date\b|\bytd\b|\bso far this year\b/g, (m) => add(m.index, Date.UTC(y, 0, 1), now, `${y} so far`)],
+    [/\b(?:(?:total|all|in|for|during|of|sales|revenue|profit) )(20\d\d)\b/g, (m) => { const yr = Number(m[1]); if (yr <= y) add(m.index, Date.UTC(yr, 0, 1), Date.UTC(yr + 1, 0, 1), yr === y ? `${yr} so far` : String(yr)); }],
+    [/\bquarterly\b/g, (m) => { const q = Math.floor(mo / 3); add(m.index, monthStart(y, q * 3), now, `Q${q + 1} ${y} so far`); }],
     [/\b(last|previous|past) year\b/g, (m) => add(m.index, Date.UTC(y - 1, 0, 1), Date.UTC(y, 0, 1), String(y - 1))],
     [/\b(this|last|previous) quarter\b/g, (m) => {
       const q = Math.floor(mo / 3), qq = m[1] === 'this' ? q : q - 1, qy = qq < 0 ? y - 1 : y, qs = ((qq % 4) + 4) % 4;
@@ -191,7 +193,7 @@ export function parseMetric(t: string): Metric | null {
   if (/\b(average order|aov|basket|per order|order value)\b/.test(t)) return 'aov';
   if (/\bmargins?\b|\bmark-?up\b/.test(t)) return 'margin';
   if (/\b(fees?|commission|charges)\b/.test(t)) return 'fees';
-  if (/\bmaking (any |good )?money|\bmoney am i making|\bprofit|\bearn|\bnet\b|\bmake money|\bmade money|\bclear(ed)?\b.*\bafter\b|\btake home|\bkeep\b/.test(t)) return 'profit';
+  if (/\bmaking (any |good )?money|\bmoney am i making|\bprofit|\bearn|\bnet\b|\bmake money|\bmakes? (me |us )?(the )?(most|least|more|less|any) money|\bmade money|\bclear(ed)?\b.*\bafter\b|\btake home|\bkeep\b/.test(t)) return 'profit';
   if (/\bhow many (orders|customers|buyers|transactions)|\borders?\b(?! more)|\bcustomers\b|\btransactions\b/.test(t) && !/\b(re)?order (more|now|today|by)\b|\bshould i (re)?order\b|\bwhat to order\b/.test(t)) return 'orders';
   if (/\bhow many\b|\bunits?\b|\bitems?\b|\bpieces\b|\bquantity\b|\bvolume\b|\bsold\b(?! for)/.test(t)) return 'units';
   if (/\brevenue|\bsales\b|\bturnover|\btakings|\bincome|\bgross\b|\bmade\b|\bmake\b|\bsell(ing)? for|\bhow much\b|\bmoney\b/.test(t)) return 'revenue';
@@ -400,6 +402,6 @@ export class Matcher {
 
 /** "in October", but "the last 30 days", "this week so far", "yesterday" as they are. */
 export function inP(p: Period): string {
-  return /^(the |this |last |from |on |since |today|yesterday|all time|\d{4} so far)/.test(p.label) ? p.label : `in ${p.label}`;
+  return /^(the |this |last |from |on |since |today|yesterday|all time)/.test(p.label) ? p.label : `in ${p.label}`;
 }
 export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
