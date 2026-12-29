@@ -29,6 +29,18 @@ export const CURRENCIES = [
   'JPY', 'CNY', 'HKD', 'SGD', 'MYR', 'IDR', 'PHP', 'THB', 'VND', 'KRW', 'CHF', 'SEK', 'NOK', 'DKK', 'PLN', 'CZK', 'HUF', 'ILS',
 ] as const;
 
+const CURRENCY_NAMES: Record<(typeof CURRENCIES)[number], string> = {
+  USD: 'US dollar', GBP: 'British pound', EUR: 'Euro', CAD: 'Canadian dollar', AUD: 'Australian dollar', NZD: 'New Zealand dollar', AED: 'UAE dirham', SAR: 'Saudi riyal',
+  INR: 'Indian rupee', PKR: 'Pakistani rupee', NGN: 'Nigerian naira', ZAR: 'South African rand', KES: 'Kenyan shilling', EGP: 'Egyptian pound', TRY: 'Turkish lira',
+  MXN: 'Mexican peso', BRL: 'Brazilian real', JPY: 'Japanese yen', CNY: 'Chinese yuan', HKD: 'Hong Kong dollar', SGD: 'Singapore dollar', MYR: 'Malaysian ringgit',
+  IDR: 'Indonesian rupiah', PHP: 'Philippine peso', THB: 'Thai baht', VND: 'Vietnamese dong', KRW: 'South Korean won', CHF: 'Swiss franc', SEK: 'Swedish krona',
+  NOK: 'Norwegian krone', DKK: 'Danish krone', PLN: 'Polish zloty', CZK: 'Czech koruna', HUF: 'Hungarian forint', ILS: 'Israeli shekel',
+};
+export const currencyName = (code: string) => CURRENCY_NAMES[code as keyof typeof CURRENCY_NAMES] ?? code;
+
+/** "9:00 AM" or "09:00", the way the phone writes times. */
+export const hourLabel = (hour: number) => new Date(2026, 0, 1, hour).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+
 export function num(value: number, digits = 0): string {
   return new Intl.NumberFormat(undefined, { maximumFractionDigits: digits }).format(value);
 }

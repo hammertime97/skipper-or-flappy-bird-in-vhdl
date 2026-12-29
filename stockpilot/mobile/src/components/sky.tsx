@@ -3,9 +3,10 @@
  * plane's path. The sky follows the numbers: sunrise when things go up, overcast when they go down.
  */
 import { useId, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import Svg, { Circle, Defs, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 
+import { Text } from '@/components/text';
 import { DISPLAY, Radius, SkyColors, Spacing } from '@/constants/theme';
 import { useRamp } from '@/hooks/use-ramp';
 

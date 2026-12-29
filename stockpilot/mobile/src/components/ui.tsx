@@ -6,7 +6,6 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
-  Text,
   TextInput,
   View,
   type StyleProp,
@@ -17,8 +16,10 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '@/components/icons';
+import { scaled, Text } from '@/components/text';
 import { DISPLAY, Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { usePrefs } from '@/lib/prefs';
 import type { ApiError } from '@/lib/api';
 import type { StockStatus } from '@/lib/types';
 
@@ -142,14 +143,14 @@ export function Button({
 }
 
 export function Input({ label, style, ...props }: TextInputProps & { label?: string }) {
-  const c = useTheme();
+  const c = useTheme(), { text } = usePrefs();
   return (
     <View style={{ gap: Spacing.xs }}>
       {label ? <T kind="label">{label}</T> : null}
       <TextInput
         placeholderTextColor={c.textMuted}
         {...props}
-        style={[styles.input, { color: c.text, backgroundColor: c.surface, borderColor: c.border }, style]}
+        style={scaled([styles.input, { color: c.text, backgroundColor: c.surface, borderColor: c.border }, style], text)}
       />
     </View>
   );
@@ -207,7 +208,7 @@ export function ListCard({ children }: { children: ReactNode }) {
 }
 
 export function ListRow({
-  title, body, icon, tone = 'tint', right, rightNote, onPress, first = false, lines = 2, badge,
+  title, body, icon, tone = 'tint', right, rightNote, value, onPress, first = false, lines = 2, badge,
 }: {
   title: string;
   body?: string;
@@ -215,6 +216,8 @@ export function ListRow({
   tone?: Tone;
   right?: string;
   rightNote?: string;
+  /** A setting's current value. */
+  value?: string;
   onPress?: () => void;
   /** The first row in its card has no line above it. */
   first?: boolean;
@@ -222,6 +225,8 @@ export function ListRow({
   badge?: string;
 }) {
   const c = useTheme();
+  // With large text, a value beside the title would squeeze it: it goes underneath.
+  const under = usePrefs().text > 1.1 && !!value;
   const color = tone === 'neutral' ? c.textSecondary : c[tone];
   return (
     <Pressable
@@ -246,12 +251,18 @@ export function ListRow({
             {body}
           </T>
         ) : null}
+        {under ? <T kind="secondary">{value}</T> : null}
       </View>
       {right || rightNote ? (
         <View style={{ alignItems: 'flex-end' }}>
           {right ? <T style={{ fontWeight: '700', fontVariant: ['tabular-nums'] }}>{right}</T> : null}
           {rightNote ? <T kind="muted">{rightNote}</T> : null}
         </View>
+      ) : null}
+      {value && !under ? (
+        <T kind="secondary" numberOfLines={1} style={{ maxWidth: '45%' }}>
+          {value}
+        </T>
       ) : null}
       {onPress ? <Icon name="right" color={c.textMuted} size={16} /> : null}
     </Pressable>
@@ -407,6 +418,7 @@ const styles = StyleSheet.create({
   button: {
     minHeight: 48,
     paddingHorizontal: Spacing.lg,
+    paddingVertical: 6,
     borderRadius: Radius.sm,
     borderWidth: 1,
     alignItems: 'center',

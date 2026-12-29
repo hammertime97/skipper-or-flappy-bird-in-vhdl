@@ -14,10 +14,10 @@ import type { Product } from '@/lib/types';
 
 type Filter = 'all' | 'low' | 'out' | 'dead' | 'dropship';
 
-function matches(p: Product, f: Filter) {
+function matches(p: Product, f: Filter, buffer: number) {
   switch (f) {
     case 'low':
-      return p.days_of_stock != null && p.days_of_stock <= Math.max(14, p.lead_time_days + 7) && p.stock_qty > 0;
+      return p.days_of_stock != null && p.days_of_stock <= Math.max(14, p.lead_time_days + 7 + buffer) && p.stock_qty > 0;
     case 'out':
       return p.stock_known && p.stock_qty <= 0;
     case 'dead':
@@ -32,6 +32,7 @@ function matches(p: Product, f: Filter) {
 export default function InventoryScreen() {
   const c = useTheme();
   const { user } = useAuth();
+  const buffer = user?.settings?.bufferDays ?? 0;
   const cur = user?.currency ?? 'USD';
   const { data, error, loading, refreshing, refresh } = useApi(() => api.products());
   const [q, setQ] = useState('');
@@ -40,11 +41,11 @@ export default function InventoryScreen() {
   const rows = useMemo(() => {
     const ql = q.trim().toLowerCase();
     return (data ?? []).filter(
-      (p) => matches(p, filter) && (!ql || p.name.toLowerCase().includes(ql) || p.sku.toLowerCase().includes(ql) || p.category.toLowerCase().includes(ql)),
+      (p) => matches(p, filter, buffer) && (!ql || p.name.toLowerCase().includes(ql) || p.sku.toLowerCase().includes(ql) || p.category.toLowerCase().includes(ql)),
     ).sort((a, b) => (b.revenue_30d ?? 0) - (a.revenue_30d ?? 0) || a.name.localeCompare(b.name)); // best sellers first
-  }, [data, q, filter]);
+  }, [data, q, filter, buffer]);
 
-  const tally = (f: Filter) => num((data ?? []).filter((p) => matches(p, f)).length);
+  const tally = (f: Filter) => num((data ?? []).filter((p) => matches(p, f, buffer)).length);
   const exportStock = (
     <ExportButton
             what="stock"
@@ -103,7 +104,7 @@ export default function InventoryScreen() {
         ListFooterComponent={rows.length ? <View>{exportStock}</View> : undefined}
         renderItem={({ item: p }) => {
           const out = p.stock_known && p.stock_qty <= 0;
-          const low = matches(p, 'low');
+          const low = matches(p, 'low', buffer);
           const sold = p.units_30d ?? 0;
           return (
             <Pressable

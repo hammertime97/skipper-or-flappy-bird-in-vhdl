@@ -6,6 +6,8 @@ import './engine-setup';
 import './generated/engine.js';
 
 import type { MonthCosts, PurchaseOrder } from './ledger';
+import type { StoreSettings } from './settings';
+import type { LastImport } from './undo';
 
 export type Row = string[];
 export interface Analysis {
@@ -19,7 +21,7 @@ export interface Analysis {
 }
 export interface Extracted {
   orders: { key: string; sku: string; name: string; quantity: number; unit_price: number | null; when: number; order_ref: string; channel: string; import_key: string }[];
-  stock: { key: string; sku: string; name: string; stock: number | null; cost: number | null; price: number | null }[];
+  stock: { key: string; sku: string; name: string; stock: number | null; cost: number | null; price: number | null; lead_time_days?: number | null }[];
   skipped_cancelled: number;
   skipped_invalid: number;
 }
@@ -61,7 +63,8 @@ export interface LocalStore {
   orders?: PurchaseOrder[];
   /** The seller's own monthly costs, by month ("2026-11"). */
   costs?: Record<string, MonthCosts>;
-  user: { niche: string; market: string; currency: string; store_name: string; fees: Record<string, { pct: number; fixed: number }> };
+  user: { niche: string; market: string; currency: string; store_name: string; fees: Record<string, { pct: number; fixed: number }>; settings?: StoreSettings };
+  lastImport?: LastImport | null;
 }
 
 export const Engine = (globalThis as any).Engine as {

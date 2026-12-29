@@ -4,11 +4,13 @@
  * across a chart to read exact values (the mobile stand-in for hover tooltips).
  */
 import { useState, type ReactNode } from 'react';
-import { StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
+import { StyleSheet, Text as Plain, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 
+import { Text } from '@/components/text';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { usePrefs } from '@/lib/prefs';
 
 const AXIS_W = 44;
 const TOP = 8;
@@ -66,17 +68,18 @@ function Gridlines({ width, height }: { width: number; height: number }) {
 
 // Axis labels are RN Text laid over the SVG (crisper than SVG text on Android).
 function AxisOverlay({ height, max, format }: { height: number; max: number; format: (v: number) => string }) {
-  const c = useTheme();
+  const c = useTheme(), { hide } = usePrefs();
   const plotH = height - TOP - BOTTOM;
+  if (hide) return null; // the scale would give the amounts away
   return (
     <>
       {[0, 0.5, 1].map((f) => (
-        <Text
+        <Plain
           key={f}
           style={[styles.axis, { color: c.textMuted, top: TOP + plotH * (1 - f) - 8 }]}
           numberOfLines={1}>
           {format(max * f)}
-        </Text>
+        </Plain>
       ))}
     </>
   );
@@ -159,8 +162,8 @@ export function BarChart({
               })}
             </Svg>
             <AxisOverlay height={height} max={max} format={format} />
-            <Text style={[styles.xLabel, { left: AXIS_W, color: c.textMuted }]}>{data[0]?.label}</Text>
-            <Text style={[styles.xLabel, { right: 0, color: c.textMuted }]}>{data[data.length - 1]?.label}</Text>
+            <Plain style={[styles.xLabel, { left: AXIS_W, color: c.textMuted }]}>{data[0]?.label}</Plain>
+            <Plain style={[styles.xLabel, { right: 0, color: c.textMuted }]}>{data[data.length - 1]?.label}</Plain>
           </>
         ) : null}
       </View>
@@ -248,8 +251,8 @@ export function ForecastLineChart({
               ) : null}
             </Svg>
             <AxisOverlay height={height} max={max} format={format} />
-            <Text style={[styles.xLabel, { left: AXIS_W, color: c.textMuted }]}>{history.length} wks ago</Text>
-            <Text style={[styles.xLabel, { right: 0, color: c.textMuted }]}>+{forecast.length} wks</Text>
+            <Plain style={[styles.xLabel, { left: AXIS_W, color: c.textMuted }]}>{history.length} wks ago</Plain>
+            <Plain style={[styles.xLabel, { right: 0, color: c.textMuted }]}>+{forecast.length} wks</Plain>
           </>
         ) : null}
       </View>

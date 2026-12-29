@@ -1,4 +1,5 @@
 // Shapes returned by the StockPilot API (see backend/app).
+import type { StoreSettings } from '@/local/settings';
 
 export type Plan = 'free' | 'pro';
 
@@ -20,6 +21,8 @@ export interface User {
   target_market: string;
   currency: string;
   billing: BillingStatus;
+  /** On-phone mode only: the seller's own rules (goal, delivery times, suppliers…). */
+  settings?: StoreSettings;
 }
 
 export type Fulfilment = 'own_stock' | 'dropship';
@@ -108,6 +111,27 @@ export interface ProductDetail extends Product {
 }
 
 /** A supplier order that was placed and hasn't arrived yet. */
+/** A supplier, put together from the products that name it. */
+export interface Supplier {
+  name: string;
+  products: number;
+  lead_days: number;
+  /** Its products have different delivery times. */
+  mixed: boolean;
+  contact: string;
+  note: string;
+}
+
+export interface SaleRow {
+  date: string;
+  order: string;
+  channel: string;
+  sku: string;
+  name: string;
+  quantity: number;
+  unit_price: number;
+}
+
 export interface OpenOrder {
   id: number;
   supplier: string;
@@ -435,4 +459,5 @@ export interface TrendLibrary {
 export type { Alert, AlertReport, Severity } from '@/local/brain/alerts';
 export type { Answer, AskContext } from '@/local/brain/ask';
 export type { Leak, LeakKind, LeakReport } from '@/local/brain/leaks';
+export type { GoalProgress } from '@/local/ledger';
 export type { MonthCosts, MonthReport } from '@/local/ledger';

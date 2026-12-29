@@ -13,7 +13,7 @@ import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { confirm } from '@/lib/dialog';
 import { count, money, num, orderWhen, parseNum, shortDate } from '@/lib/format';
-import { shareText } from '@/lib/share';
+import { messageTo, shareText } from '@/lib/share';
 import type { ForecastItem, OpenOrder } from '@/lib/types';
 
 const NEEDS_ORDER = ['out_of_stock', 'reorder_now', 'low'];
@@ -39,6 +39,8 @@ export default function SupplierOrders() {
   const [actionError, setActionError] = useState<Error | null>(null);
   const [allGroups, setAllGroups] = useState(false);
   const [done, setDone] = useState<{ text: string } | null>(null);
+  const { coverWeeks = 2, bufferDays = 0, orderNote = '', suppliers = {} } = user?.settings ?? {};
+  const orderBasis = `Each order covers the supplier’s delivery time${bufferDays ? `, ${bufferDays} spare days` : ''}, ${count(coverWeeks, 'more week')} of expected sales, and a small buffer for busy weeks. Change any amount before you send it, or change the rule in Settings → Stock and reordering.`;
   const refreshAll = () => Promise.all([refresh(), open.refresh()]);
 
   const groups: Group[] = [];
@@ -132,7 +134,7 @@ export default function SupplierOrders() {
               {count(groups.reduce((s, g) => s + g.items.length, 0), 'product')} from {count(groups.length, 'supplier')}
             </T>
             <More label="How are the amounts worked out?">
-              Each order covers the supplier’s delivery time, two more weeks of expected sales, and a small buffer for busy weeks. Change any amount before you send it.
+              {orderBasis}
             </More>
           </Card>
           {(allGroups ? groups : groups.slice(0, SUPPLIERS)).map((g) => (
@@ -140,6 +142,9 @@ export default function SupplierOrders() {
               key={g.supplier}
               g={g}
               cur={cur}
+              contact={suppliers[g.supplier]?.contact ?? ''}
+              info={suppliers[g.supplier]?.note ?? ''}
+              orderNote={orderNote}
               store={user?.store_name ?? ''}
               cost={costOf(g)}
               qtyOf={qtyOf}
@@ -198,11 +203,15 @@ export default function SupplierOrders() {
 }
 
 function SupplierCard({
-  g, cur, store, cost, qtyOf, edits, onEdit, busy, onOrdered,
+  g, cur, store, contact, info, orderNote, cost, qtyOf, edits, onEdit, busy, onOrdered,
 }: {
   g: Group;
   cur: string;
   store: string;
+  /** WhatsApp number or email from Settings → Suppliers. */
+  contact: string;
+  info: string;
+  orderNote: string;
   cost: number;
   qtyOf: (it: ForecastItem) => number;
   edits: Record<number, string>;
@@ -223,12 +232,17 @@ function SupplierCard({
     "I'd like to place an order:",
     ...lines.map((it) => `• ${num(qtyOf(it))} × ${it.product.name}${it.product.sku ? ` (SKU ${it.product.sku})` : ''}`),
     '',
+    ...(orderNote ? [orderNote, ''] : []),
     'Please confirm the price and the delivery date.',
     '',
     'Thanks,',
     store,
   ].join('\n').trim();
   const send = async () => {
+    if (contact && (await messageTo(contact, message, `Order from ${store || 'our store'}`))) {
+      setSent('shared');
+      return;
+    }
     const r = await shareText(message, `Order for ${g.supplier}`);
     if (r !== 'dismissed') setSent(r);
   };
@@ -279,9 +293,10 @@ function SupplierCard({
           Show all {g.items.length}
         </T>
       ) : null}
+      {info ? <T kind="muted">Your note: {info}</T> : null}
       {g.supplier === NO_SUPPLIER ? <T kind="muted">Add a supplier on each product and orders are grouped by supplier.</T> : null}
       <Row>
-        <Button title="Send order" onPress={send} disabled={!lines.length} style={{ flex: 1 }} kind={sent && onOrdered ? 'secondary' : 'primary'} />
+        <Button title={contact ? (contact.includes('@') ? 'Email order' : 'Send on WhatsApp') : 'Send order'} onPress={send} disabled={!lines.length} style={{ flex: 1 }} kind={sent && onOrdered ? 'secondary' : 'primary'} />
         <Button title={sent === 'copied' ? 'Copied ✓' : 'Copy'} kind="secondary" onPress={copy} disabled={!lines.length} />
       </Row>
       {onOrdered ? (

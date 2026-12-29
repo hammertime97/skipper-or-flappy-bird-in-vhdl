@@ -6,13 +6,13 @@ import { BarChart } from '@/components/charts';
 import { ExportButton } from '@/components/export-button';
 import { InsightSections, ProTeaser } from '@/components/insights';
 import { CountUp, Sky, SkyText } from '@/components/sky';
-import { Button, Card, Chips, Empty, ErrorBox, Input, Loading, More, Row, Screen, T } from '@/components/ui';
+import { Button, Card, Chips, Empty, ErrorBox, Input, ListCard, ListRow, Loading, More, Row, Screen, T } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useApi } from '@/hooks/use-api';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { channelName, count, money, monthName, parseNum } from '@/lib/format';
+import { channelName, count, money, monthName, num, parseNum } from '@/lib/format';
 import type { MonthReport } from '@/lib/types';
 
 /** Months the Free plan can open (this one and the last). */
@@ -81,8 +81,13 @@ export default function MoneyReport() {
           ) : (
             <ProTeaser title="A full year, and your money makers" body="Every month side by side, the products that earn most of your profit, and which ones to bundle." />
           )}
+          {user?.settings && !user.settings.goal ? (
+            <ListCard>
+              <ListRow first icon="target" title="Set a goal, tax and monthly costs" onPress={() => router.push('/settings/money')} />
+            </ListCard>
+          ) : null}
           <More label="How is this worked out?">
-            Sales minus each platform’s fees (change them under Account → Selling fees), minus what you pay per item today, minus the costs you add here. Good for running your shop; for taxes, ask your accountant.
+            Sales minus each platform’s fees (change them in Settings → Selling fees), minus what you pay per item today, minus the costs you add here. Good for running your shop; for taxes, ask your accountant.
           </More>
         </>
       ) : null}
@@ -92,6 +97,9 @@ export default function MoneyReport() {
 
 function MonthCard({ r, cur, onSaved }: { r: MonthReport; cur: string; onSaved: () => Promise<unknown> }) {
   const c = useTheme();
+  const { user } = useAuth();
+  const { goal = 0, taxPct = 0 } = user?.settings ?? {};
+  const tax = taxPct && r.net > 0 ? (r.net * taxPct) / 100 : 0;
   const has = r.ads + r.shipping + r.other > 0;
   const [open, setOpen] = useState(false);
   const show = (v: number) => (v ? String(v) : '');
@@ -144,6 +152,20 @@ function MonthCard({ r, cur, onSaved }: { r: MonthReport; cur: string; onSaved: 
           <T style={{ fontWeight: '700' }}>What’s left</T>
           <T style={{ fontWeight: '700' }}>{money(r.net, cur)}</T>
         </Row>
+        {tax ? (
+          <>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <T kind="secondary">Put aside for tax ({num(taxPct, 1)}%)</T>
+              <T kind="secondary">{money(-tax, cur)}</T>
+            </Row>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <T style={{ fontWeight: '700' }}>Yours to spend</T>
+              <T style={{ fontWeight: '700', color: c.positive }}>{money(r.net - tax, cur)}</T>
+            </Row>
+          </>
+        ) : null}
+        {goal && r.revenue > 0 ? <T kind="secondary">{r.net >= goal ? `✓ Goal of ${money(goal, cur)} reached` : `${money(goal - r.net, cur)} short of your ${money(goal, cur)} goal${r.so_far ? ', with days to go' : ''}`}</T> : null}
+        {r.regular ? <T kind="muted">Uses your regular monthly costs from Settings.</T> : null}
         {r.units_without_cost ? (
           <T kind="muted" onPress={() => router.push({ pathname: '/stock-counts', params: { tab: 'cost' } })}>
             {count(r.units_without_cost, 'item')} sold with no cost price, so this looks too high. <T kind="muted" style={{ color: c.tint, fontWeight: '700' }}>Add costs</T>

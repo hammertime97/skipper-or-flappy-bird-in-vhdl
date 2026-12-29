@@ -3,7 +3,8 @@
  * what's growing or fading, stock left, price tags, shopping days, and what the words mean.
  */
 import { Engine as E, type LocalProduct } from '../engine';
-import { moneyReport } from '../ledger';
+import { goalProgress, moneyReport } from '../ledger';
+import { settingsOf } from '../settings';
 import type { Answer } from './ask';
 import { change, changeWord, DAY, dayLabel, Facts, fmtMoney, fmtNum, fmtPct, inDays, plural, type FcItem } from './facts';
 import { findLeaks } from './leaks';
@@ -11,11 +12,12 @@ import { inP, previousPeriod, type Period, type Target } from './nlu';
 
 export type MoreIntent =
   | 'incoming' | 'ads_max' | 'net' | 'improve' | 'growing' | 'fading' | 'growth' | 'count' | 'have' | 'priciest' | 'fact' | 'event'
-  | 'accuracy' | 'months' | 'margin_list' | 'supplier_speed' | 'define' | 'tax';
+  | 'accuracy' | 'months' | 'margin_list' | 'supplier_speed' | 'define' | 'tax' | 'goal';
 
 /** Checked before the general rules, in this order. */
 export const MORE_RULES: [MoreIntent, RegExp][] = [
   ['define', /\b(good|normal|healthy|average) (profit )?margin\b|^(what (is|are|does|do you mean by)|explain|define|meaning of) (an? )?(roas|overstock(ed)?|dead stock|safety stock|break[- ]?even( roas| price)?|(profit )?margin|aov|average order value|drop ?ship(ping)?|lead time|sku|profit leaks?)( mean)?\??$/],
+  ['goal', /\b(my|the|monthly|profit|sales|this month'?s?) (goal|target)\b(?! (market|audience|customer))|\bon track\b|\b(reach|hit|meet|make) (my |the )?(goal|target)\b/],
   ['tax', /\btax(es)?\b|\bvat\b|\bself[- ]assessment/],
   ['incoming', /\bon (the|its|their) way\b|\b(deliver(y|ies)|shipments?)\b.*\b(arriv|due|coming|late|here)|\b(has|have|did|when|is|are)\b.*\b(orders?|deliver(y|ies)|shipments?)\b.*\b(arriv|coming|due|late|here)|\bincoming\b|\bwhat (did|have) i order(ed)?\b(?! from me)|\bopen orders\b|\bwhere('s| is| are) my (orders?|deliver|shipments?)/],
   ['ads_max', /\b(can|could|should) i (spend|pay)\b.*\b(ads?|advertis\w*|marketing)\b|\b(run|try|start|buy)(ning)? (an? |some |more )?(ads?|advertis\w*)\b|\b(max(imum)?|most) (ad|cpa|cost per)/],
@@ -65,8 +67,27 @@ export function answerMore(intent: MoreIntent, k: Kit): Answer | null {
       return what ? A(what[1], undefined, what[2] ?? ['Where am I losing money?', 'What should I reorder?'], what[3] ? [what[3]] : []) : null;
     }
 
-    case 'tax':
-      return A('I can’t work out taxes: they depend on your country and your books. The Money report shows sales, fees and costs by month, which is what an accountant will ask for.', undefined, ['How much profit did I make last month?', 'How is my store doing?'], [MONEY]);
+    case 'goal': {
+      const g = goalProgress(f.store, now);
+      const set = { label: g ? 'Change my goal' : 'Set a goal', href: '/settings/money' };
+      if (!g) return A('You haven’t set a goal yet. Pick what you want to have left each month, and I’ll track it here and on Home.', undefined, ['How much profit did I make last month?', 'How can I make more money?'], [set]);
+      const left = `${m(g.net)} of ${m(g.goal)} so far this month, after fees, products and your costs.`;
+      if (g.net >= g.goal) return A(`Goal reached: ${left}`, undefined, ['Best month?', 'How can I make more money?'], [MONEY, set]);
+      const need = `You need ${m(g.per_day)} a day for the ${plural(g.days_left, 'day')} left.`;
+      return A(
+        g.pace === null ? `${left} ${need}` : g.pace >= g.goal ? `Yes, you’re on track. ${left} At this pace the month ends near ${m(g.pace)}.` : `Not yet. ${left} At this pace the month ends near ${m(g.pace)}. ${need}`,
+        g.pace === null ? undefined : 'The pace is your average day this month, carried on to the end of it.', ['How can I make more money?', 'Where am I losing money?'], [MONEY, set],
+      );
+    }
+
+    case 'tax': {
+      const { taxPct } = settingsOf(f.store), r = moneyReport(f.store, now).filter((x) => !x.so_far && x.revenue > 0)[0];
+      if (taxPct && r) {
+        const month = new Date(`${r.month}-15T00:00:00Z`).toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
+        return A(`At your ${fmtNum(taxPct, 1)}%, put aside ${m(Math.max(0, (r.net * taxPct) / 100))} for ${month}: ${m(r.net)} was left. What you really owe depends on your country and your books, so check with an accountant.`, undefined, ['How much profit did I make last month?', 'What are my biggest costs?'], [MONEY, { label: 'Change the rate', href: '/settings/money' }]);
+      }
+      return A('I can’t work out taxes: they depend on your country and your books. The Money report shows sales, fees and costs by month, which is what an accountant will ask for.', undefined, ['How much profit did I make last month?', 'How is my store doing?'], [MONEY, { label: 'Put money aside for tax', href: '/settings/money' }]);
+    }
 
     case 'incoming': {
       const open = (f.store.orders ?? []).filter((o) => o.status === 'open').sort((a, b) => a.due_at - b.due_at);

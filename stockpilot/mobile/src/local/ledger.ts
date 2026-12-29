@@ -3,6 +3,7 @@
  * and the month-by-month money report, including the costs no sales file knows about (ads, shipping, apps).
  */
 import { Engine as E, type LocalProduct, type LocalStore } from './engine';
+import { settingsOf } from './settings';
 
 const DAY = 86_400_000;
 
@@ -40,6 +41,8 @@ export interface MonthReport extends MonthCosts {
   units_without_cost: number;
   /** The month isn't over yet. */
   so_far: boolean;
+  /** The costs are the regular monthly ones from Settings, not typed in for this month. */
+  regular: boolean;
 }
 
 export const orders = (s: LocalStore): PurchaseOrder[] => (s.orders ??= []);
@@ -107,13 +110,14 @@ const monthKey = (t: number) => new Date(t).toISOString().slice(0, 7);
 export function moneyReport(store: LocalStore, now: number, months = 13): MonthReport[] {
   const fees = E.feeTable(store.user.fees), byId = new Map(store.products.map((p) => [p.id, p]));
   const out = new Map<string, MonthReport & { _o: Set<string>; _c: Map<string, { revenue: number; profit: number }> }>();
+  const { monthly, monthlyFrom } = settingsOf(store), any = monthly.ads + monthly.shipping + monthly.other > 0;
   const row = (m: string) => {
     let r = out.get(m);
     if (!r) {
-      const c = store.costs?.[m] ?? NO_COSTS;
+      const regular = !store.costs?.[m] && any && m >= monthlyFrom, c = store.costs?.[m] ?? (regular ? monthly : NO_COSTS);
       out.set(m, (r = {
         month: m, revenue: 0, fees: 0, product_cost: 0, gross: 0, net: 0, units: 0, orders: 0, channels: [], units_without_cost: 0,
-        so_far: m === monthKey(now), ads: c.ads, shipping: c.shipping, other: c.other, _o: new Set(), _c: new Map(),
+        so_far: m === monthKey(now), regular, ads: c.ads, shipping: c.shipping, other: c.other, _o: new Set(), _c: new Map(),
       }));
     }
     return r;
@@ -148,6 +152,31 @@ export function moneyReport(store: LocalStore, now: number, months = 13): MonthR
 export function setMonthCosts(store: LocalStore, month: string, c: MonthCosts) {
   const clean = { ads: Math.max(0, c.ads || 0), shipping: Math.max(0, c.shipping || 0), other: Math.max(0, c.other || 0) };
   const all = (store.costs ??= {});
-  if (clean.ads || clean.shipping || clean.other) all[month] = clean;
+  const { monthly } = settingsOf(store);
+  // With regular monthly costs, a month set to nothing has to be remembered as nothing.
+  if (clean.ads || clean.shipping || clean.other || monthly.ads || monthly.shipping || monthly.other) all[month] = clean;
   else delete all[month];
+}
+
+export interface GoalProgress {
+  goal: number;
+  /** What's left this month so far. */
+  net: number;
+  /** Where the month ends if it goes on like this. Null in the first days, when it would be a guess. */
+  pace: number | null;
+  days_left: number;
+  /** What each remaining day has to bring to get there. */
+  per_day: number;
+}
+
+/** This month against the seller's own goal; null without one. */
+export function goalProgress(store: LocalStore, now: number): GoalProgress | null {
+  const { goal } = settingsOf(store);
+  if (!goal) return null;
+  const r = moneyReport(store, now, 1)[0], d = new Date(now);
+  const days = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate(), gone = (now - Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)) / DAY;
+  const left = days - d.getUTCDate() + 1; // today still counts
+  // Sales grow with the days; ads, shipping and other costs are totals for the month.
+  const costs = r.ads + r.shipping + r.other;
+  return { goal, net: r.net, pace: gone >= 4 ? (r.gross / gone) * days - costs : null, days_left: left, per_day: Math.max(0, goal - r.net) / left };
 }

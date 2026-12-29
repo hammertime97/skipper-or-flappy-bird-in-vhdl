@@ -101,7 +101,31 @@ adb shell input keyevent KEYCODE_BACK; sleep 2
 tap "Listing Writer" 4; type_into "e.g. Self-cleaning slicker brush" "No-pull dog harness"
 tap "Write listing" 3; seek "Bullet points"; shot listing; screen "Listing"
 adb shell input keyevent KEYCODE_BACK; sleep 2
-tap "Home" 3; to_top "Account"; tap "Account" 3; expect "Your store" 20
+tap "Home" 3; to_top "Settings"; tap "Settings" 3; expect "Your store" 20; alive; shot settings; screen "Settings"
+# Dark mode, picked in the app: it must stay after a restart.
+tap "Appearance" 3; tap "Theme: Dark" 2; alive; shot dark-appearance; screen "Appearance"; tap "Text size: Large" 2; shot large-text; tap "Text size: Normal" 1
+adb shell input keyevent KEYCODE_BACK; sleep 2
+tap "Notifications" 3; seek "Weekly digest"; seek "Send me a test"; tap "Send me a test" 4; shot notifications; screen "Notification settings"
+adb shell input keyevent KEYCODE_BACK; sleep 2
+# The emulator has no fingerprint or PIN yet: the lock must say so. Then with a PIN it locks and opens.
+tap "Privacy and lock" 3; tap "App lock" 3; seek "Set up a fingerprint, face or PIN"; alive
+adb shell locksettings set-pin 1234 >/dev/null 2>&1; sleep 2
+tap "App lock" 4; shot lock-prompt; adb shell input text 1234; adb shell input keyevent KEYCODE_ENTER; sleep 4
+expect "Lock again after" 20; shot lock-on; screen "Lock on"
+adb shell am force-stop "$PKG"; sleep 2; adb shell am start -n "$PKG/.MainActivity"; sleep 8; shot locked
+dump; if python3 "$HERE/ui.py" center "$OUT/ui.xml" "Profit after fees" >/dev/null; then fail "the store is visible while locked"; fi
+adb shell input text 1234; adb shell input keyevent KEYCODE_ENTER; sleep 3
+expect "Profit after fees" 60; alive; shot unlocked; screen "Unlocked, still dark"
+tap "Settings" 3; tap "Privacy and lock" 3; tap "App lock" 4; adb shell input text 1234; adb shell input keyevent KEYCODE_ENTER; sleep 4
+adb shell locksettings clear --old 1234 >/dev/null 2>&1; sleep 1
+tap "Hide amounts" 2; adb shell input keyevent KEYCODE_BACK; sleep 2; adb shell input keyevent KEYCODE_BACK; sleep 2
+to_top "Show amounts"; shot hidden-amounts; screen "Hidden amounts"; tap "Show amounts" 2
+to_top "Settings"; tap "Settings" 3; tap "Goal, tax and monthly costs" 3; sleep 1
+# Android may report the empty field by its hint or by its label.
+dump; if python3 "$HERE/ui.py" center "$OUT/ui.xml" "e.g. 3000" >/dev/null; then type_into "e.g. 3000" "3000"; else type_into "Monthly profit goal" "3000"; fi
+tap "Save" 3; shot goal; screen "Goal, tax and costs"; adb shell input keyevent KEYCODE_BACK; sleep 2
+tap "Stock and reordering" 5; seek "to order"; tap "An order lasts: 4 weeks" 4; alive; shot stock-rules; screen "Stock rules"; tap "An order lasts: 2 weeks" 3; adb shell input keyevent KEYCODE_BACK; sleep 2
+tap "Appearance" 3; tap "Theme: Same as phone" 2; adb shell input keyevent KEYCODE_BACK; sleep 2
 tap "Import sales or stock" 3; expect "Where do you sell?" 20
 tap "Amazon" 3; tap "No file yet? Try a sample" 10; seek "Looks right: import" 5; shot import-preview; screen "Import preview"
 tap "Looks right: import" 2; tap "Add them" 8; seek "See my dashboard" 3; alive; shot import-done; screen "Import done"
@@ -125,13 +149,13 @@ alive
 adb shell am force-stop "$PKG"; sleep 2; adb shell am start -n "$PKG/.MainActivity"
 expect "Profit after fees" 90; seek "This week’s plan"; shot reopened; screen "After reopening"
 # Excel through the importer (SheetJS on the phone).
-tap "Home" 3; to_top "Account"; tap "Account" 3; tap "Import sales or stock" 3; expect "Where do you sell?" 20
+tap "Home" 3; to_top "Settings"; tap "Settings" 3; tap "Import sales or stock" 3; expect "Where do you sell?" 20
 tap "My own spreadsheet" 3; tap "No file yet? Try a sample" 8; seek "Looks right: import" 5; screen "Excel preview"
 tap "Looks right: import" 2; tap "Add them" 6; seek "See my dashboard" 3; alive; shot excel-done; screen "Excel imported"
 tap "See my dashboard" 3; seek "Profit after fees" 5
 # A big store: 554 products. Time each screen on the phone.
 ms() { date +%s%3N; }
-tap "Home" 3; to_top "Account"; tap "Account" 3; tap "Load big demo store" 2; tap "Replace my data" 1
+tap "Home" 3; to_top "Settings"; tap "Settings" 3; tap "Export, undo and delete" 3; tap "Load big demo store" 2; tap "Replace my data" 1
 t0=$(ms); expect "Urban Nest" 120; seek "Profit after fees"; echo "TIMING big store loaded and Home shown: $(( $(ms) - t0 )) ms"; alive; shot big-home; screen "Big store home"
 t0=$(ms); tap "Forecast" 1; expect "Expected revenue" 120; echo "TIMING Forecast tab (first time, 200 products on Free): $(( $(ms) - t0 )) ms"; seek "tracked yet"; shot big-forecast; screen "Big store forecast"; to_top "Next week"
 tap "Tools" 3; t0=$(ms); tap "Supplier orders" 1; expect "Total at cost price" 120; echo "TIMING Supplier orders: $(( $(ms) - t0 )) ms"; shot big-orders; screen "Big store orders"

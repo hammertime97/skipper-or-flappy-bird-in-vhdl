@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo } from 'react-native';
 
+import { getPrefs } from '@/lib/prefs';
+
 // Asked once, before anything moves. People who turn animations off get the finished picture at once.
 let still = false;
 AccessibilityInfo.isReduceMotionEnabled().then((v) => {
@@ -14,7 +16,7 @@ export function useRamp(key: unknown, ms = 900): number {
     let frame = 0, start = 0;
     const tick = (now: number) => {
       start ||= now;
-      const x = still ? 1 : Math.min(1, (now - start) / ms);
+      const x = still || !getPrefs().motion ? 1 : Math.min(1, (now - start) / ms);
       setState({ key, t: 1 - (1 - x) ** 3 });
       if (x < 1) frame = requestAnimationFrame(tick);
     };

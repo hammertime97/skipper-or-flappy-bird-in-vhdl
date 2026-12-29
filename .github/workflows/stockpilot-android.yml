@@ -65,6 +65,11 @@ jobs:
           # No server yet: the app runs entirely on the phone. Set EXPO_PUBLIC_API_URL here once one is live.
           # Trends updates come from the JSON file in this repo, so they need no server either.
           EXPO_PUBLIC_TRENDS_URL: https://raw.githubusercontent.com/${{ github.repository }}/refs/heads/${{ github.ref_name }}/stockpilot/trends/trend-library.json
+          # What "Tell another seller" shares, and where questions go (set STOCKPILOT_SUPPORT_EMAIL as a repository variable).
+          EXPO_PUBLIC_SHARE_URL: ${{ vars.STOCKPILOT_SHARE_URL || format('https://{0}.github.io/{1}/', github.repository_owner, github.event.repository.name) }}
+          EXPO_PUBLIC_SUPPORT_EMAIL: ${{ vars.STOCKPILOT_SUPPORT_EMAIL }}
+          EXPO_PUBLIC_STORE_URL: ${{ vars.STOCKPILOT_STORE_URL }}
+          EXPO_PUBLIC_PRIVACY_URL: ${{ vars.STOCKPILOT_PRIVACY_URL }}
         run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g"
 
       - name: Collect the APK

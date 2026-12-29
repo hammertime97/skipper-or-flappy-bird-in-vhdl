@@ -24,7 +24,7 @@ HOW IT WORKS
 WHAT YOU GET
 • Ask StockPilot: "Why did sales drop this week?" "How many water bottles did I sell in October?" "What if I raise the price by 10%?" Answers from your own numbers in seconds, with how it worked them out
 • Profit leak finder: where money quietly slips away (prices below cost after fees, thin margins, discounts left on, missed sales from sell-outs, cash stuck in stock), each with the fix
-• Smart alerts: what needs you today, plus a Monday digest and a reminder on the day each supplier order is due
+• Smart alerts: what needs you today, plus a weekly digest and a reminder on the day each supplier order is due
 • Money report: what's really left each month after fees, products, ads and shipping
 • Weekly sales forecast for every product, checked against your own sales history, with how accurate it is
 • Reorder dates: "Order 54 by Friday" so you never sell out, and never over-order
@@ -37,7 +37,10 @@ WHAT YOU GET
 • Trending products: what's selling now in your niche, updated every few weeks
 • Product Check: the margin, trend and red flags for a product before you buy stock
 • Listing drafts for eBay, Amazon, Etsy, Shopify and TikTok Shop
-• Backup in one tap, and restore on a new phone
+• Profit goal: set what you want to have left each month, and Home shows how close you are
+• Set it up your way: how long an order should last, spare days for late deliveries, tax to put aside, regular monthly costs, supplier contacts
+• Dark mode, bigger text, app lock with your fingerprint or face, and hidden amounts for busy places
+• Undo an import, backup in one tap, and restore on a new phone
 • Works offline; handles stores with hundreds of products
 
 STOCKPILOT PRO
@@ -58,7 +61,7 @@ Questions or ideas? [your contact email]
 **Contact email:** [your contact email]
 **Privacy policy URL:** publish `privacy-policy.md` on a web page and paste its address. A free Google Site works.
 
-**Screenshots** (at least 2, phone, 1080×1920 or similar): take them on your phone with the big demo store loaded (Account → Load big demo store). Show these screens: Home (with "Needs your attention"), Ask StockPilot answering "Why did sales drop this week?", Profit leaks, Supplier orders, Money report, Forecast.
+**Screenshots** (at least 2, phone, 1080×1920 or similar): take them on your phone with the big demo store loaded (Settings → Export, undo and delete → Load big demo store). Show these screens: Home (with "Needs your attention"), Ask StockPilot answering "Why did sales drop this week?", Profit leaks, Supplier orders, Money report, Forecast.
 **Feature graphic** (1024×500): the app icon (a white and orange plane at dusk) on the left, with "Know what to reorder and when" on the right.
 
 ## Data safety form
@@ -67,7 +70,7 @@ Questions or ideas? [your contact email]
   - Collected: **Purchase history** (for app functionality: checking whether the user has Pro). Not shared. Processed through RevenueCat.
   - Check RevenueCat's own Data safety guidance and add anything it lists for its SDK (for example an app-generated user ID).
 - **Is all user data encrypted in transit?** Yes (HTTPS).
-- **Do you provide a way for users to request that their data is deleted?** Yes: Account → Delete everything on this phone, or uninstall the app.
+- **Do you provide a way for users to request that their data is deleted?** Yes: Settings → Export, undo and delete → Delete everything on this phone, or uninstall the app.
 - Sales and stock data: **not collected**. It stays on the device and is never sent to you.
 - Notifications are scheduled on the phone itself (no push server), so they collect nothing.
 

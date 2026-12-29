@@ -5,6 +5,7 @@
  * says how it worked the answer out, and remembers the topic for follow-ups ("and last month?").
  */
 import { Engine as E, type LocalProduct, type LocalSale } from '../engine';
+import { settingsOf } from '../settings';
 import { findAlerts } from './alerts';
 import { change, changeWord, DAY, dayLabel, Facts, fmtMoney, fmtNum, fmtPct, inDays, perWeek, plural, type Agg } from './facts';
 import { answerGuide, appAnswer, GUIDE_RULES, type GuideIntent } from './guide';
@@ -245,7 +246,7 @@ export function ask(question: string, f: Facts, prev: AskContext | null, tools: 
         else lines.push(sp.status === 'overstock' ? 'No need to reorder: you have plenty.' : 'No need to order yet.');
         return A(
           `${single.name}: ${lines.join(' ')}${sp.notes.length ? `\n${sp.notes.join(' ')}` : ''}`,
-          `The order covers the supplier's ${single.lead_time_days} days to deliver plus 2 more weeks of sales, with a safety buffer of ${fmtNum(sp.safety_stock)} units because weekly sales vary. Demand comes from the forecast (${fc.accuracy != null ? `${fmtPct(fc.accuracy)} accurate on your past weeks` : 'little history yet, so treat it as a rough guide'}).`,
+          `The order covers the supplier's ${single.lead_time_days} days to deliver${settingsOf(f.store).bufferDays ? ` and ${settingsOf(f.store).bufferDays} spare days` : ''}, plus ${plural(settingsOf(f.store).coverWeeks, 'more week')} of sales, with a safety buffer of ${fmtNum(sp.safety_stock)} units because weekly sales vary. Demand comes from the forecast (${fc.accuracy != null ? `${fmtPct(fc.accuracy)} accurate on your past weeks` : 'little history yet, so treat it as a rough guide'}).`,
           [`What price should I charge for ${short(single.name)}?`, `How did ${short(single.name)} sell last month?`, 'What else should I reorder?'],
           [{ label: 'Open product', href: `/product/${single.id}` }, { label: 'Supplier orders', href: '/orders' }],
         );
@@ -292,7 +293,7 @@ export function ask(question: string, f: Facts, prev: AskContext | null, tools: 
         if (!g.length) continue;
         text += `\n${label}:\n` + list(g.slice(0, 5).map((it) => `${it.product.name}: ${it.stock_plan!.reorder_qty ? `order ${fmtNum(it.stock_plan!.reorder_qty)}` : 'check stock'}${it.stock_plan!.order_by && label !== 'Order today' ? ` by ${dayLabel(it.stock_plan!.order_by)}` : ''} (${it.stock_plan!.status === 'out_of_stock' ? 'sold out' : `${it.stock_plan!.stockout_in_days} days left`})`)) + (g.length > 5 ? `\n  …and ${g.length - 5} more` : '');
       }
-      return A(text + also + lockedNote(), 'Each product’s order covers its supplier’s delivery time plus 2 weeks of forecast sales and a safety buffer. Supplier orders groups them by supplier with the messages written.', ['How much cash do I need to restock?', need[0] ? `When will ${short(need[0].product.name)} run out?` : 'What will I sell next week?', 'What’s not selling?'], [{ label: 'Supplier orders', href: '/orders' }]);
+      return A(text + also + lockedNote(), `Each product’s order covers its supplier’s delivery time plus ${plural(settingsOf(f.store).coverWeeks, 'week')} of forecast sales and a safety buffer. Supplier orders groups them by supplier with the messages written.`, ['How much cash do I need to restock?', need[0] ? `When will ${short(need[0].product.name)} run out?` : 'What will I sell next week?', 'What’s not selling?'], [{ label: 'Supplier orders', href: '/orders' }]);
     }
     case 'cash': {
       const need = tracked.filter((it) => it.product.fulfilment !== 'dropship' && ['out_of_stock', 'reorder_now', 'low'].includes(it.stock_plan!.status));

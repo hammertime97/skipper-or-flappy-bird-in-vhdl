@@ -1,20 +1,21 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Linking, Platform, Text, View } from 'react-native';
+import { Linking, Platform, View } from 'react-native';
 import type { PurchasesPackage } from 'react-native-purchases';
 
 import { Sky, SkyText } from '@/components/sky';
+import { Text } from '@/components/text';
 import { Bullets, Button, Card, ErrorBox, Loading, Row, Screen, T } from '@/components/ui';
 import { DISPLAY, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, SERVER_ENABLED } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { PRIVACY_URL, TERMS_URL as OWN_TERMS } from '@/lib/links';
 import { buy, getPackages, purchasesAvailable, restore, STORE } from '@/lib/purchases';
 import { FREE_PRODUCTS, PRO_PRODUCTS } from '@/local/api';
 
-const PRIVACY_URL = (process.env.EXPO_PUBLIC_PRIVACY_URL ?? '').trim();
 // Apple's standard licence agreement, unless the store listing names your own terms.
-const TERMS_URL = (process.env.EXPO_PUBLIC_TERMS_URL ?? '').trim() || 'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/';
+const TERMS_URL = OWN_TERMS || 'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/';
 const PERIOD: Record<string, string> = { P1W: 'week', P1M: 'month', P3M: '3 months', P6M: '6 months', P1Y: 'year' };
 
 export default function Paywall() {

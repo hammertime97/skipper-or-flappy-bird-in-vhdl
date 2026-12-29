@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 
 import { AlertCard } from '@/components/alert-card';
@@ -62,12 +63,15 @@ export default function Alerts() {
       <Card style={{ gap: Spacing.sm }}>
         <T kind="heading">Phone notifications</T>
         <T kind="secondary">
-          {notificationsSupported ? 'A short digest on Mondays at 9:00, and a reminder on the day an order is due.' : 'The phone app sends a short digest on Mondays, and a reminder on the day an order is due.'}
+          {notificationsSupported ? 'A short weekly digest, and a reminder on the day an order is due.' : 'The phone app sends a short weekly digest, and a reminder on the day an order is due.'}
         </T>
         {notificationsSupported && on !== null ? (
           <Button title={on ? 'Turn off notifications' : 'Turn on notifications'} kind={on ? 'secondary' : 'primary'} onPress={toggle} loading={busy} />
         ) : null}
         {note ? <T style={{ color: c.critical }}>{note}</T> : null}
+        <T style={{ color: c.tint, fontWeight: '700', paddingVertical: Spacing.xs }} onPress={() => router.push('/settings/notifications')}>
+          Choose what, and when
+        </T>
       </Card>
     </Screen>
   );

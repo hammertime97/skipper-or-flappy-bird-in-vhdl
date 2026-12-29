@@ -14,6 +14,8 @@ import type {
   ListingPlatform,
   ListingReport,
   OpenOrder,
+  SaleRow,
+  Supplier,
   Product,
   ProductCheckReport,
   ProductDetail,
@@ -26,7 +28,8 @@ import type { AlertReport } from '@/local/brain/alerts';
 import type { Answer, AskContext } from '@/local/brain/ask';
 import type { FindingReport } from '@/local/brain/findings';
 import type { LeakReport } from '@/local/brain/leaks';
-import type { MonthCosts, MonthReport } from '@/local/ledger';
+import type { GoalProgress, MonthCosts, MonthReport } from '@/local/ledger';
+import type { StoreSettings } from '@/local/settings';
 
 import { ApiError } from './api-error';
 
@@ -90,7 +93,7 @@ async function request<T>(method: string, path: string, body?: unknown, form?: F
   return data as T;
 }
 
-const onPhoneOnly = () => new ApiError('This works in on-phone mode (Account → Use on this phone).', 501, 'on_phone_only');
+const onPhoneOnly = () => new ApiError('This works in on-phone mode (Settings → Use on this phone).', 501, 'on_phone_only');
 
 export type ProductInput = Omit<Product, 'id' | 'archived' | 'created_at' | 'stock_known' | 'stage' | 'source'> & { stock_known?: boolean };
 
@@ -100,7 +103,7 @@ const remoteApi = {
   login: (email: string, password: string) =>
     request<{ token: string; user: User }>('POST', '/auth/login', { email, password }),
   me: () => request<User>('GET', '/me'),
-  updateMe: (patch: Partial<Pick<User, 'store_name' | 'niche' | 'target_market' | 'currency'>>) =>
+  updateMe: (patch: Partial<Pick<User, 'store_name' | 'niche' | 'target_market' | 'currency'>> & { settings?: Partial<StoreSettings> }) =>
     request<User>('PATCH', '/me', patch),
   billing: () => request<BillingStatus>('GET', '/billing/status'),
 
@@ -160,6 +163,19 @@ const remoteApi = {
   /** Month by month, what's left after fees, products, ads and other costs. */
   moneyReport: (): Promise<MonthReport[]> => Promise.reject(onPhoneOnly()),
   setMonthCosts: (_month: string, _costs: MonthCosts): Promise<void> => Promise.reject(onPhoneOnly()),
+  /** This month against the goal in Settings (null without one). */
+  goal: (): Promise<GoalProgress | null> => Promise.reject(onPhoneOnly()),
+  suppliers: (): Promise<Supplier[]> => Promise.reject(onPhoneOnly()),
+  /** Renames a supplier, sets its contact, and gives all its products one delivery time (null leaves those alone). */
+  saveSupplier: (_name: string, _v: { name: string; lead_days: number | null; contact: string; note: string }): Promise<void> => Promise.reject(onPhoneOnly()),
+  /** Gives every product the same delivery time. */
+  setLeadForAll: (_days: number): Promise<{ updated: number }> => Promise.reject(onPhoneOnly()),
+  archivedProducts: (): Promise<Product[]> => Promise.reject(onPhoneOnly()),
+  unarchiveProduct: (_id: number): Promise<void> => Promise.reject(onPhoneOnly()),
+  lastImport: (): Promise<{ file: string; at: string; sales: number; products: number } | null> => Promise.reject(onPhoneOnly()),
+  undoImport: (): Promise<{ sales: number; products: number }> => Promise.reject(onPhoneOnly()),
+  /** Every sale, newest first, for exporting. */
+  allSales: (): Promise<SaleRow[]> => Promise.reject(onPhoneOnly()),
   /** Everything on this phone as one file, and back again. */
   backup: (): Promise<string> => Promise.reject(onPhoneOnly()),
   restore: (_raw: string): Promise<{ products: number; sales: number }> => Promise.reject(onPhoneOnly()),

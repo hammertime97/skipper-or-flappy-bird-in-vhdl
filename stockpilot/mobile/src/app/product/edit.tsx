@@ -25,8 +25,8 @@ const EMPTY = {
 export default function EditProduct() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const editing = id !== undefined;
-  const { local } = useAuth();
-  const [form, setForm] = useState(EMPTY);
+  const { local, user } = useAuth();
+  const [form, setForm] = useState({ ...EMPTY, lead_time_days: String(user?.settings?.leadDays ?? 7) });
   const [loading, setLoading] = useState(editing);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<Error | null>(null);

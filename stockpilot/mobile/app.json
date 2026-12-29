@@ -94,6 +94,12 @@
             "usePrecompiledModules": false
           }
         }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Unlock StockPilot with Face ID."
+        }
       ]
     ],
     "experiments": {

@@ -53,7 +53,7 @@ The iPhone version is the same app. Every build in GitHub Actions compiles it fo
 
 ## App Review notes (paste into "Notes")
 
-> StockPilot needs no account. On first open, tap "Just look around with a demo store" to load sample data, or Account (the gear) → "Load big demo store" for 554 products. Everything runs on the device. Pro is an auto-renewing subscription (monthly or yearly) bought in the app; Restore purchase is on the same screen. Notifications are local (scheduled on the device) and optional.
+> StockPilot needs no account. On first open, tap "Just look around with a demo store" to load sample data, or Settings (the gear) → Export, undo and delete → "Load big demo store" for 554 products. Everything runs on the device. Pro is an auto-renewing subscription (monthly or yearly) bought in the app; Restore purchase is on the same screen. Notifications are local (scheduled on the device) and optional.
 
 ## Age rating
 

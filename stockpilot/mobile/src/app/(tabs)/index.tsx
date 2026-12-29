@@ -1,10 +1,11 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Linking, Pressable, Text, View } from 'react-native';
+import { Linking, Pressable, View } from 'react-native';
 
 import { BarChart } from '@/components/charts';
 import { Icon, type IconName } from '@/components/icons';
 import { CountUp, FlightPath, moodOf, Sky, SkyButton, skyPad, SkyText } from '@/components/sky';
+import { Text } from '@/components/text';
 import { Button, Card, changeText, ErrorBox, ListCard, ListRow, Loading, Row, Screen, Section, T, type Tone } from '@/components/ui';
 import { DISPLAY, Radius, SkyColors, Spacing } from '@/constants/theme';
 import { useApi } from '@/hooks/use-api';
@@ -13,20 +14,22 @@ import { api, DEMO, GET_APP_URL } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { count, money, num, shortDate } from '@/lib/format';
 import { notificationsOn, notificationsSupported, scheduleNotifications, turnOnNotifications } from '@/lib/notify';
+import { setPrefs, usePrefs } from '@/lib/prefs';
 import { tokenStore } from '@/lib/token-store';
-import type { Alert, AlertReport, Dashboard, LeakReport, OpenOrder } from '@/lib/types';
+import type { Alert, AlertReport, Dashboard, GoalProgress, LeakReport, OpenOrder } from '@/lib/types';
 
 const NOTIFY_ASKED = 'stockpilot.notify-asked';
 
 /** Home: how the store is doing, the few things that need the seller, and the way to everything else. */
 export default function DashboardScreen() {
   const { user, local } = useAuth();
-  const c = useTheme();
+  const c = useTheme(), prefs = usePrefs();
   const { data, error, loading, refreshing, refresh } = useApi(api.dashboard);
   // The on-phone brain: alerts, profit leaks and orders on the way (server accounts don't have them).
   const alerts = useApi(async () => (local ? api.alerts() : null));
   const leaks = useApi(async () => (local ? api.leaks() : null));
   const onTheWay = useApi(async () => (local ? api.purchaseOrders() : []));
+  const goal = useApi(async () => (local ? api.goal() : null));
   const [offerNotify, setOfferNotify] = useState(false);
   useEffect(() => {
     if (!alerts.data) return;
@@ -42,7 +45,7 @@ export default function DashboardScreen() {
     await tokenStore.set(NOTIFY_ASKED, '1');
     if (yes && (await turnOnNotifications()) && alerts.data) await scheduleNotifications(alerts.data);
   };
-  const refreshAll = () => Promise.all([refresh(), alerts.refresh(), leaks.refresh(), onTheWay.refresh()]);
+  const refreshAll = () => Promise.all([refresh(), alerts.refresh(), leaks.refresh(), onTheWay.refresh(), goal.refresh()]);
   const [seeding, setSeeding] = useState(false);
   const cur = data?.currency ?? user?.currency ?? 'USD';
 
@@ -70,7 +73,12 @@ export default function DashboardScreen() {
             {data?.store_name || user?.store_name || 'Your store'}
           </T>
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Account" onPress={() => router.push('/account')} hitSlop={8} style={{ padding: 6 }}>
+        {prefs.hide ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Show amounts" onPress={() => setPrefs({ hide: false })} hitSlop={8} style={{ padding: 6 }}>
+            <Icon name="eyeOff" color={c.tint} />
+          </Pressable>
+        ) : null}
+        <Pressable accessibilityRole="button" accessibilityLabel="Settings" onPress={() => router.push('/settings')} hitSlop={8} style={{ padding: 6 }}>
           <Icon name="gear" color={c.textSecondary} />
         </Pressable>
       </Row>
@@ -117,6 +125,7 @@ export default function DashboardScreen() {
               <Button title="Import my sales" onPress={() => router.push('/import')} />
             </Card>
           )}
+          {started && goal.data ? <Goal g={goal.data} cur={cur} /> : null}
           <AskBar />
           {started || data.todo.length || alerts.data?.items.length ? (
           <Attention data={data} report={alerts.data} leaks={leaks.data} orders={onTheWay.data ?? []} cur={cur} ready={!local || !!alerts.data} />
@@ -124,7 +133,7 @@ export default function DashboardScreen() {
           {offerNotify ? (
             <Card style={{ gap: Spacing.sm }}>
               <T style={{ fontWeight: '700' }}>Want a nudge when something needs you?</T>
-              <T kind="secondary">One short digest on Mondays, and a reminder on the day an order is due.</T>
+              <T kind="secondary">One short digest on Mondays, and a reminder on the day an order is due. You can change what and when in Settings.</T>
               <Row>
                 <Button title="Turn on" onPress={() => answerNotify(true)} />
                 <Button title="Not now" kind="secondary" onPress={() => answerNotify(false)} />
@@ -132,7 +141,7 @@ export default function DashboardScreen() {
             </Card>
           ) : null}
 
-          {started ? (
+          {started && prefs.homeChart ? (
           <Card style={{ gap: Spacing.xs }}>
             <T kind="heading">Sales, last 30 days</T>
             <BarChart
@@ -143,7 +152,7 @@ export default function DashboardScreen() {
           </Card>
           ) : null}
 
-          {sellers.length ? (
+          {sellers.length && prefs.homeSellers ? (
           <Section title="Best sellers this month">
             <ListCard>
               {sellers.map((p, i) => (
@@ -178,7 +187,7 @@ export default function DashboardScreen() {
 
 /** The headline: profit first, the sales flying across the sky, then sales, orders and items under the horizon. */
 function Results({ data, cur }: { data: Dashboard; cur: string }) {
-  const [period, setPeriod] = useState<'7d' | '30d'>('7d');
+  const [period, setPeriod] = useState<'7d' | '30d'>(usePrefs().homePeriod);
   const k = data.kpis[period];
   const cells: [string, string, number | null][] = [
     ['Sales', money(k.revenue, cur), k.change.revenue],
@@ -231,6 +240,31 @@ function Results({ data, cur }: { data: Dashboard; cur: string }) {
       </View>
       <FlightPath values={path} label={`Your sales, day by day, over the last ${period === '7d' ? '7' : '30'} days`} />
     </Sky>
+  );
+}
+
+/** This month against the goal from Settings: a bar, and one line on what it takes. */
+function Goal({ g, cur }: { g: GoalProgress; cur: string }) {
+  const c = useTheme();
+  const done = g.net >= g.goal, share = Math.max(0, Math.min(1, g.net / g.goal));
+  const line = done
+    ? 'You made it. Everything from here is extra.'
+    : g.pace !== null && g.pace >= g.goal
+      ? `On track: at this pace the month ends near ${money(g.pace, cur)}`
+      : `${money(g.per_day, cur)} a day gets you there, with ${count(g.days_left, 'day')} left`;
+  return (
+    <Card style={{ gap: Spacing.sm }} onPress={() => router.push('/money')}>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <T style={{ fontWeight: '700' }}>{done ? 'Goal reached ✓' : 'This month’s goal'}</T>
+        <T kind="secondary">
+          {money(g.net, cur)} of {money(g.goal, cur)}
+        </T>
+      </Row>
+      <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(share * 100) }} style={{ height: 10, borderRadius: Radius.pill, backgroundColor: c.surfaceAlt, overflow: 'hidden' }}>
+        <View style={{ width: `${share * 100}%`, height: 10, borderRadius: Radius.pill, backgroundColor: done || (g.pace ?? 0) >= g.goal ? c.good : SkyColors.beacon }} />
+      </View>
+      <T kind="muted">{line}</T>
+    </Card>
   );
 }
 

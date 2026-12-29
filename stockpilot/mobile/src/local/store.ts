@@ -27,6 +27,7 @@ export function serialise(s: Saved): string {
     user: st.user,
     orders: st.orders ?? [],
     costs: st.costs ?? {},
+    lastImport: st.lastImport ?? null,
   });
 }
 
@@ -43,6 +44,7 @@ export function parse(raw: string): Saved {
   st.user = { ...st.user, ...(d.user ?? {}) };
   st.orders = d.orders ?? [];
   st.costs = d.costs ?? {};
+  st.lastImport = d.lastImport ?? null;
   return { store: st, plan: d.plan === 'pro' ? 'pro' : 'free', email: d.email ?? '' };
 }
 

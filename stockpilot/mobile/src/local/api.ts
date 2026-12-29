@@ -29,8 +29,10 @@ import { Facts, type FcData } from './brain/facts';
 import { findFindings } from './brain/findings';
 import { findLeaks, type LeakReport } from './brain/leaks';
 import { Engine as E, ENGINE_CONFIG as CFG, type Analysis, type Extracted, type LocalProduct, type LocalStore, type Row } from './engine';
-import { closeOrder, moneyReport, orders, placeOrder, receiveByHand, setMonthCosts } from './ledger';
+import { closeOrder, goalProgress, moneyReport, orders, placeOrder, receiveByHand, setMonthCosts } from './ledger';
+import { alertKind, saveSettings, settingsOf } from './settings';
 import * as storage from './store';
+import { beforeImport, rememberImport, undoImport } from './undo';
 
 // How many products get forecasts, reorder dates and supplier orders (best sellers first). Pro: three times Free.
 export const FREE_PRODUCTS = 200;
@@ -236,7 +238,7 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
   const billing = (): BillingStatus => ({ plan, plan_expires_at: null, ai_calls_used: 0, ai_calls_limit: 0, product_limit: limit(), plans: PLANS });
   const me = (): User => ({
     id: 0, email: saved.email || 'On this phone', store_name: store.user.store_name, niche: store.user.niche,
-    target_market: store.user.market, currency: store.user.currency || 'USD', billing: billing(),
+    target_market: store.user.market, currency: store.user.currency || 'USD', billing: billing(), settings: settingsOf(store),
   });
 
   function dashboard(): Dashboard {
@@ -350,7 +352,14 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
     // A sale stamped a few hours ahead (another time zone) happened by now.
     const now = wallNow();
     for (const { x } of ok) for (const o of x.orders) if (o.when >= now) o.when = now - 1000;
+    const was = beforeImport(store);
     const res = E.applyImport(store, ok, now);
+    const { leadDays } = settingsOf(store);
+    if (leadDays !== 7) {
+      const fromFile = new Set(ok.flatMap(({ x }) => x.stock.filter((r) => r.lead_time_days != null).map((r) => r.key.toUpperCase())));
+      for (const p of store.products) if (!was.products.has(p.id) && !fromFile.has(p.sku.toUpperCase())) p.lead_time_days = leadDays;
+    }
+    rememberImport(store, was, job.filename, now);
     changed();
     return {
       sales_added: res.sales_added, duplicates_skipped: res.duplicates_skipped, products_created: res.products_created,
@@ -388,6 +397,7 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
         if (!(CURRENCIES as readonly string[]).includes(c)) throw new ApiError(`${c} isn't a currency we support. Pick one from the list.`, 400);
         store.user.currency = c;
       }
+      if (patch.settings) saveSettings(store, patch.settings, wallNow());
       changed();
       return me();
     },
@@ -437,6 +447,59 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
       changed();
       return productOut(p);
     },
+    archivedProducts: async () => store.products.filter((p) => p.stage === 'archived').sort((a, b) => a.name.localeCompare(b.name)).map((p) => productOut(p)),
+    unarchiveProduct: async (id) => {
+      const p = store.products.find((x) => x.id === id && x.stage === 'archived');
+      if (!p) throw notFound();
+      if (store.products.some((x) => x !== p && x.stage !== 'archived' && x.sku.toUpperCase() === p.sku.toUpperCase())) throw new ApiError(`Another product uses the SKU ${p.sku} now.`, 409);
+      p.stage = 'active';
+      changed();
+    },
+    suppliers: async () => {
+      const info = settingsOf(store).suppliers, by = new Map<string, LocalProduct[]>();
+      for (const p of E.activeProducts(store)) if (p.supplier?.trim()) by.set(p.supplier.trim(), [...(by.get(p.supplier.trim()) ?? []), p]);
+      return [...by].sort(([a], [b]) => a.localeCompare(b)).map(([name, ps]) => {
+        const days = ps.map((p) => p.lead_time_days ?? 7).sort((a, b) => a - b);
+        return { name, products: ps.length, lead_days: days[Math.floor(days.length / 2)], mixed: days[0] !== days[days.length - 1], contact: info[name]?.contact ?? '', note: info[name]?.note ?? '' };
+      });
+    },
+    saveSupplier: async (name, v) => {
+      const to = v.name.trim();
+      if (!to) throw new ApiError('Give the supplier a name.', 400);
+      for (const p of store.products) {
+        if (p.supplier?.trim() !== name) continue;
+        p.supplier = to;
+        if (v.lead_days !== null) p.lead_time_days = Math.min(180, Math.max(0, Math.round(v.lead_days)));
+      }
+      for (const o of orders(store)) if (o.status === 'open' && o.supplier === name) o.supplier = to;
+      const { [name]: _old, ...rest } = settingsOf(store).suppliers;
+      const contact = v.contact.trim(), note = v.note.trim();
+      saveSettings(store, { suppliers: contact || note ? { ...rest, [to]: { contact, note } } : rest }, wallNow());
+      changed();
+    },
+    setLeadForAll: async (days) => {
+      const ps = E.activeProducts(store);
+      for (const p of ps) p.lead_time_days = Math.min(180, Math.max(0, Math.round(days)));
+      changed();
+      return { updated: ps.length };
+    },
+    lastImport: async () => {
+      const u = store.lastImport;
+      return u ? { file: u.file, at: new Date(u.at).toISOString(), sales: u.count, products: u.created.length } : null;
+    },
+    undoImport: async () => {
+      const r = undoImport(store);
+      if (!r) throw new ApiError('There’s no import to undo.', 400);
+      changed();
+      return r;
+    },
+    allSales: async () => {
+      const names = new Map(store.products.map((p) => [p.id, p]));
+      return [...store.sales].sort((a, b) => b.when - a.when).map((s) => ({
+        date: new Date(s.when).toISOString().slice(0, 10), order: (s.order ?? '').startsWith('manual-') ? '' : (s.order ?? ''), channel: s.channel,
+        sku: names.get(s.pid)?.sku ?? '', name: names.get(s.pid)?.name ?? '', quantity: s.qty, unit_price: s.price,
+      }));
+    },
     archiveProduct: async (id) => {
       const p = byId(id);
       if (p) p.stage = 'archived';
@@ -469,6 +532,7 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
       const s = store.sales[id];
       if (!s || !(s.order ?? '').startsWith('manual-')) throw notFound();
       store.sales.splice(id, 1);
+      if (store.lastImport && id < store.lastImport.from) store.lastImport.from--;
       const p = store.products.find((x) => x.id === s.pid);
       if (p?.stock_known) p.stock_qty += s.took ?? s.qty;
       changed();
@@ -490,6 +554,7 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
     },
 
     moneyReport: async () => moneyReport(store, wallNow()),
+    goal: async () => goalProgress(store, wallNow()),
     setMonthCosts: async (month, costs) => {
       setMonthCosts(store, month, costs);
       changed();
@@ -627,6 +692,7 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
       store = E.newStore();
       applyJob({ filename: 'demo', tables, shift });
       nameStoreAfter(s);
+      store.lastImport = null; // a demo store is replaced, not undone
       changed();
       return { products: E.activeProducts(store).length, sales: store.sales.length };
     },
@@ -642,7 +708,12 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
     },
     alerts: async () => {
       const b = await brainState();
-      return findAlerts(b.facts, b.leaks);
+      const r = findAlerts(b.facts, b.leaks), { muted } = settingsOf(store);
+      if (!muted.length) return r;
+      const items = r.items.filter((a) => !muted.includes(alertKind(a.id) as never));
+      const counts = { urgent: 0, warning: 0, good: 0, info: 0 };
+      for (const a of items) counts[a.severity]++;
+      return { ...r, items, counts };
     },
     askBrain: async (question, ctx) => {
       const b = await brainState();

@@ -120,7 +120,7 @@ stockpilot/
 │   ├── app/insights.py         money makers (80/20), bought together, weekly to-do plan, profit calculator
 │   ├── app/trend_library.py    researched trending products per niche (no AI)
 │   ├── app/ai/                 weekly_brief, trend_scout, product_check, assistant, listing, column_mapper
-│   └── tests/                  70 tests (importer on every sample file and on messy real-world files, forecasting, API, AI flows with Claude faked)
+│   └── tests/                  73 tests (importer on every sample file and on messy real-world files, forecasting, API, AI flows with Claude faked)
 ├── mobile/    Expo / React Native app (Android), Expo Router
 │   ├── src/local/              on-phone mode: the shared engine answering the same API calls on the device
 │   └── scripts/smoke-test.sh   taps through the installed APK on an emulator (used by CI)
@@ -147,7 +147,7 @@ pip install -r requirements-dev.txt
 cp .env.example .env   # fill in ANTHROPIC_API_KEY and JWT_SECRET
 set -a && . ./.env && set +a
 uvicorn app.main:app --reload --port 8000
-pytest                 # 70 tests, no API key needed
+pytest                 # 73 tests, no API key needed
 ```
 
 **App**

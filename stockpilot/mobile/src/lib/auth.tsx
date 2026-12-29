@@ -5,6 +5,8 @@ import { startLocal, wipeLocal, type LocalHandle } from '@/local/api';
 
 import { api, DEMO, SERVER_ENABLED, setAuthToken, setLocalApi, setUnauthorizedHandler } from './api';
 import { turnOffNotifications } from './notify';
+import { setMaskCurrency } from './mask';
+import { resetPrefs } from './prefs';
 import { hasProOnThisDevice, identifyPurchaser, resetPurchaser } from './purchases';
 import { tokenStore } from './token-store';
 import type { User } from './types';
@@ -34,7 +36,11 @@ const AuthContext = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUserState] = useState<User | null>(null);
+  const setUser = useCallback((u: User | null) => {
+    setMaskCurrency(u?.currency ?? 'USD'); // before anything is drawn, so no amount slips through
+    setUserState(u);
+  }, []);
   const [local, setLocal] = useState(false);
 
   const enterLocal = useCallback(async () => {
@@ -53,7 +59,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       localHandle.setPlan(pro ? 'pro' : 'free');
       setUser(await api.me());
     }
-  }, []);
+  }, [setUser]);
 
   const signOut = useCallback(async () => {
     setAuthToken(null);
@@ -64,7 +70,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await tokenStore.remove(TOKEN_KEY);
     await tokenStore.remove(MODE_KEY); // on-phone data stays; "Try without an account" opens it again
     await resetPurchaser();
-  }, []);
+  }, [setUser]);
 
   const startOnPhone = useCallback(async () => {
     await tokenStore.set(MODE_KEY, 'local');
@@ -82,11 +88,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const setLocalPlan = useCallback(async (plan: 'free' | 'pro') => {
     localHandle?.setPlan(plan);
     setUser(await api.me());
-  }, []);
+  }, [setUser]);
 
   const wipeOnPhone = useCallback(async () => {
     await turnOffNotifications();
     await wipeLocal();
+    resetPrefs();
     await enterLocal();
   }, [enterLocal]);
 
@@ -114,7 +121,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     })();
     return () => setUnauthorizedHandler(null);
-  }, [signOut, enterLocal]);
+  }, [signOut, enterLocal, setUser]);
 
   const signIn = useCallback(async (email: string, password: string, mode: 'login' | 'register') => {
     const res = mode === 'login' ? await api.login(email, password) : await api.register(email, password);
@@ -122,15 +129,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await tokenStore.set(TOKEN_KEY, res.token);
     setUser(res.user);
     await identifyPurchaser(res.user.id);
-  }, []);
+  }, [setUser]);
 
   const refreshUser = useCallback(async () => {
     setUser(await api.me());
-  }, []);
+  }, [setUser]);
 
   const value = useMemo(
     () => ({ ready, user, signIn, signOut, refreshUser, setUser, local, startOnPhone, setLocalPlan, wipeOnPhone }),
-    [ready, user, signIn, signOut, refreshUser, local, startOnPhone, setLocalPlan, wipeOnPhone],
+    [ready, user, signIn, signOut, refreshUser, setUser, local, startOnPhone, setLocalPlan, wipeOnPhone],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

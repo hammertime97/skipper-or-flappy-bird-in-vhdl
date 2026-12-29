@@ -1,10 +1,11 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/icons';
 import { CountUp, FlightPath, Sky, SkyButton, SkyText } from '@/components/sky';
+import { Text } from '@/components/text';
 import { Row } from '@/components/ui';
 import { DISPLAY, SkyColors, Spacing } from '@/constants/theme';
 import { useApi } from '@/hooks/use-api';

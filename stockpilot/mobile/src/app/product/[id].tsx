@@ -147,6 +147,7 @@ export default function ProductScreen() {
 
 /** The one thing to do about this product's stock, then the numbers behind it. */
 function WhatToDo({ p, plan, cur }: { p: ProductDetail; plan: StockPlan; cur: string }) {
+  const { user } = useAuth();
   const drop = p.fulfilment === 'dropship';
   const act = ['out_of_stock', 'reorder_now', 'low'].includes(plan.status);
   const headline =
@@ -175,7 +176,7 @@ function WhatToDo({ p, plan, cur }: { p: ProductDetail; plan: StockPlan; cur: st
             <>
               <Button title={p.cost_price ? `Order it · ${money(plan.reorder_qty * p.cost_price, cur)}` : 'Order it'} onPress={() => router.push('/orders')} />
               <More label="Why this many?">
-                {`Enough for the ${count(p.lead_time_days, 'day')} delivery takes, plus 2 weeks of sales and ${num(plan.safety_stock)} spare for a busy week${p.incoming_qty ? `, minus the ${num(p.incoming_qty)} on the way` : ''}.`}
+                {`Enough for the ${count(p.lead_time_days, 'day')} delivery takes, ${user?.settings?.bufferDays ? `${user.settings.bufferDays} spare days, ` : ''}plus ${count(user?.settings?.coverWeeks ?? 2, 'week')} of sales and ${num(plan.safety_stock)} spare for a busy week${p.incoming_qty ? `, minus the ${num(p.incoming_qty)} on the way` : ''}.`}
               </More>
             </>
           ) : null}
