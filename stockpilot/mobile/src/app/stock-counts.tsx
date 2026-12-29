@@ -7,7 +7,7 @@ import { Spacing } from '@/constants/theme';
 import { useApi } from '@/hooks/use-api';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { money } from '@/lib/format';
+import { parseNum, price } from '@/lib/format';
 
 const PAGE = 40; // big stores: show products a page at a time
 
@@ -37,9 +37,9 @@ export default function StockCounts() {
     setSaveError(null);
     try {
       const items = Object.entries(values)
-        .filter(([, v]) => v.trim() !== '' && !Number.isNaN(Number(v)))
-        .map(([id, v]) => ({ id: Number(id), value: Number(v) }));
-      if (tab === 'stock') await api.setStockCounts(items.map((i) => ({ id: i.id, stock_qty: Math.round(i.value) })));
+        .map(([id, v]) => ({ id: Number(id), value: parseNum(v) }))
+        .filter((i): i is { id: number; value: number } => i.value !== null);
+      if (tab === 'stock') await api.setStockCounts(items.map((i) => ({ id: i.id, stock_qty: Math.max(0, Math.round(i.value)) })));
       else await api.setCosts(items.map((i) => ({ id: i.id, cost_price: Math.max(0, i.value) })));
       setValues({});
       await refresh();
@@ -50,7 +50,7 @@ export default function StockCounts() {
     }
   };
 
-  const filled = Object.values(values).filter((v) => v.trim() !== '').length;
+  const filled = Object.values(values).filter((v) => parseNum(v) !== null).length;
 
   return (
     <Screen edges={[]}>
@@ -67,8 +67,8 @@ export default function StockCounts() {
       />
       <T kind="secondary">
         {tab === 'stock'
-          ? 'How many of each do you have right now? For dropshipping, use your supplier’s stock if you know it.'
-          : 'What you pay per item, including shipping to you or to the customer. This makes your profit numbers right.'}
+          ? 'How many do you have right now? After this, imported sales come off by themselves. Dropship: use your supplier’s stock.'
+          : 'What you pay per item, with shipping. This makes your profit right.'}
       </T>
       {loading ? <Loading /> : null}
       {error ? <ErrorBox error={error} onRetry={refresh} /> : null}
@@ -81,7 +81,7 @@ export default function StockCounts() {
         <Card style={{ gap: Spacing.sm }}>
           <T style={{ fontWeight: '700' }}>All done here ✓</T>
           <Button title="Show all products" kind="secondary" onPress={() => setShowAll(true)} />
-          <Button title="Back to dashboard" onPress={() => router.navigate('/')} />
+          <Button title="Back to Home" onPress={() => router.navigate('/')} />
         </Card>
       ) : null}
       {rows.slice(0, shown).map((p) => (
@@ -92,9 +92,9 @@ export default function StockCounts() {
                 {p.name}
               </T>
               <T kind="muted">
-                {p.sku} · sells for {money(p.sell_price, cur)}
+                {p.sku} · sells for {price(p.sell_price, cur)}
                 {tab === 'stock' && p.stock_known ? ` · now ${p.stock_qty}` : ''}
-                {tab === 'cost' && p.cost_price > 0 ? ` · now ${money(p.cost_price, cur)}` : ''}
+                {tab === 'cost' && p.cost_price > 0 ? ` · now ${price(p.cost_price, cur)}` : ''}
               </T>
             </View>
             <View style={{ width: 96 }}>
@@ -110,7 +110,7 @@ export default function StockCounts() {
         </Card>
       ))}
       {rows.length > shown ? (
-        <Button title={`Show ${Math.min(PAGE, rows.length - shown)} more (${rows.length - shown} left)`} kind="secondary" onPress={() => setShown(shown + PAGE)} />
+        <Button title="Show more" kind="secondary" onPress={() => setShown(shown + PAGE)} />
       ) : null}
       {saveError ? <ErrorBox error={saveError} /> : null}
       {rows.length ? <Button title={filled ? `Save ${filled}` : 'Save'} onPress={save} loading={saving} disabled={!filled} /> : null}

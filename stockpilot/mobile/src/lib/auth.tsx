@@ -1,8 +1,10 @@
+import { AppState } from 'react-native';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { startLocal, wipeLocal, type LocalHandle } from '@/local/api';
 
 import { api, DEMO, SERVER_ENABLED, setAuthToken, setLocalApi, setUnauthorizedHandler } from './api';
+import { turnOffNotifications } from './notify';
 import { hasProOnThisDevice, identifyPurchaser, resetPurchaser } from './purchases';
 import { tokenStore } from './token-store';
 import type { User } from './types';
@@ -69,12 +71,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await enterLocal();
   }, [enterLocal]);
 
+  // Leaving the app right after a change must not lose it.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') void localHandle?.flush();
+    });
+    return () => sub.remove();
+  }, []);
+
   const setLocalPlan = useCallback(async (plan: 'free' | 'pro') => {
     localHandle?.setPlan(plan);
     setUser(await api.me());
   }, []);
 
   const wipeOnPhone = useCallback(async () => {
+    await turnOffNotifications();
     await wipeLocal();
     await enterLocal();
   }, [enterLocal]);

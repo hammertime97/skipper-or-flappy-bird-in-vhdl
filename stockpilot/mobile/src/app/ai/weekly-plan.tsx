@@ -1,20 +1,25 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Linking, Pressable, Share } from 'react-native';
+import { Linking, Pressable } from 'react-native';
 
 import { Sources, Working } from '@/components/ai-bits';
 import { ActionCard } from '@/components/insights';
-import { Badge, Bullets, Button, Card, Empty, ErrorBox, Loading, Row, Screen, Section, StatTile, T } from '@/components/ui';
+import { Bullets, Button, Card, Empty, ErrorBox, ListCard, ListRow, Loading, Screen, Section, StatTile, T, Tiles } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useAiRun } from '@/hooks/use-ai';
 import { useApi } from '@/hooks/use-api';
 import { useTheme } from '@/hooks/use-theme';
 import { api, SERVER_ENABLED } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { ago, money } from '@/lib/format';
+import { ago, count, money, num } from '@/lib/format';
+import { shareText } from '@/lib/share';
 import type { WeeklyBriefReport } from '@/lib/types';
 
+/** To-dos shown before "Show more" (orders are one line on top). */
+const FEW = 6;
+
 export default function WeeklyPlan() {
+  const [all, setAll] = useState(false);
   const c = useTheme();
   const { user, local } = useAuth();
   const cur = user?.currency ?? 'USD';
@@ -31,12 +36,18 @@ export default function WeeklyPlan() {
 
   const plan = smart.data;
   const aiAvailable = SERVER_ENABLED && !local;
-  const sharePlan = () => {
+  const isOrder = (kind: string) => kind === 'reorder' || kind === 'restock_urgent';
+  const orders = plan?.actions.filter((a) => isOrder(a.kind)) ?? [];
+  const urgent = orders.filter((a) => a.priority === 'high').length;
+  const pause = plan?.actions.filter((a) => a.kind === 'pause').length ?? 0;
+  const rest = plan?.actions.filter((a) => !isOrder(a.kind) && a.kind !== 'pause') ?? [];
+  const others = all ? rest : rest.slice(0, FEW);
+  const [copied, setCopied] = useState(false);
+  const sharePlan = async () => {
     if (!plan) return;
-    const lines = [`This week's plan${user?.store_name ? ` for ${user.store_name}` : ''}`, '', plan.summary, '', ...plan.actions.map((a) => `• ${a.title}`)];
-    Share.share({ message: lines.join('\n') }).catch(() => {});
+    const lines = [`This week's plan${user?.store_name ? ` for ${user.store_name}` : ''}`, '', plan.summary, '', ...orders.slice(0, 20).map((a) => `• ${a.title}`), ...(orders.length > 20 ? [`• …and ${orders.length - 20} more to order`] : []), ...rest.slice(0, FEW).map((a) => `• ${a.title}`)];
+    setCopied((await shareText(lines.join('\n'), 'This week’s plan')) === 'copied');
   };
-  const hasOrders = !!plan?.actions.some((a) => a.kind === 'reorder' || a.kind === 'restock_urgent');
 
   return (
     <Screen edges={[]} refreshing={smart.refreshing} onRefresh={smart.refresh}>
@@ -44,39 +55,46 @@ export default function WeeklyPlan() {
       {smart.error ? <ErrorBox error={smart.error} onRetry={smart.refresh} /> : null}
       {plan ? (
         <>
-          <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
-            <T kind="secondary" style={{ flex: 1 }}>
-              Built from your forecasts, stock and profit. Updates whenever your data changes.
-            </T>
-            <Badge text="Instant · no AI needed" tone="good" />
-          </Row>
           <Card style={{ gap: Spacing.sm }}>
-            <T kind="heading">{plan.headline}</T>
+            <T kind="heading">{urgent > 1 ? `Order ${count(urgent, 'product')} first` : plan.headline}</T>
             <T>{plan.summary}</T>
           </Card>
-          <Row style={{ flexWrap: 'wrap' }}>
+          <Tiles>
             <StatTile label="Next week revenue" value={money(plan.store_forecast.next_weeks_revenue[0] ?? 0, cur)} />
             <StatTile label="Next week profit" value={money(plan.store_forecast.next_weeks_profit[0] ?? 0, cur)} />
-          </Row>
-          <Card>
-            <T kind="label">Outlook</T>
-            <T>{plan.next_week_outlook}</T>
-          </Card>
+          </Tiles>
           <Section title="Do this week">
-            {plan.actions.length ? (
-              plan.actions.map((a, i) => <ActionCard key={i} a={a} />)
-            ) : (
+            {orders.length ? (
+              <ListCard>
+                <ListRow
+                  first
+                  icon="truck"
+                  tone={urgent ? 'critical' : 'warning'}
+                  title={`Order ${count(orders.length, 'product')}${urgent ? `, ${num(urgent)} urgent` : ''}`}
+                  body="The orders are written, ready to send"
+                  onPress={() => router.push('/orders')}
+                />
+              </ListCard>
+            ) : null}
+            {others.map((a, i) => (
+              <ActionCard key={i} a={a} />
+            ))}
+            {rest.length > others.length ? <Button title={`Show ${rest.length - others.length} more`} kind="secondary" onPress={() => setAll(true)} /> : null}
+            {pause ? (
+              <ListCard>
+                <ListRow first icon="box" tone="neutral" title={`Don’t reorder ${count(pause, 'product')} yet`} body="You have months of stock. See which in Profit leaks" onPress={local ? () => router.push('/leaks') : undefined} />
+              </ListCard>
+            ) : null}
+            {plan.actions.length ? null : (
               <Empty title="All clear ✓" body="Stock covers expected sales on every product." />
             )}
           </Section>
           {plan.locked_count ? (
             <T kind="muted">
-              This plan covers the {user?.billing.product_limit} best sellers your plan tracks; {plan.locked_count} more products aren&apos;t
-              tracked{user?.billing.plan === 'pro' ? '' : '. Pro tracks 3 times as many'}.
+              Covers your {num(user?.billing.product_limit ?? 0)} best sellers. {count(plan.locked_count, 'more product isn’t', 'more products aren’t')} tracked yet{user?.billing.plan === 'pro' ? '' : '; Pro tracks 3 times as many'}.
             </T>
           ) : null}
-          {hasOrders ? <Button title="Draft my supplier orders" onPress={() => router.push('/orders')} /> : null}
-          <Button title="Share this plan" kind="secondary" onPress={sharePlan} />
+          <Button title={copied ? 'Copied ✓' : 'Share this plan'} kind="secondary" onPress={sharePlan} />
         </>
       ) : null}
 

@@ -7,6 +7,8 @@ import { Badge, Bullets, Button, Card, Chips, ErrorBox, Loading, Row, Screen, T 
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError } from '@/lib/api';
+import { confirm as askFirst } from '@/lib/dialog';
+import { count } from '@/lib/format';
 import type { ImportGuide, ImportPreview, ImportResult, ImportSheet } from '@/lib/types';
 
 type Step = 'pick' | 'guide' | 'preview' | 'done';
@@ -24,6 +26,7 @@ export default function ImportScreen() {
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [overrides, setOverrides] = useState<Record<number, { kind?: string; mapping: Record<string, string> }>>({});
   const [result, setResult] = useState<ImportResult | null>(null);
+  const [sampleOnReal, setSampleOnReal] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<Error | null>(null);
 
@@ -63,6 +66,7 @@ export default function ImportScreen() {
       });
       if (res.canceled || !res.assets[0]) return;
       const f = res.assets[0];
+      setSampleOnReal(false);
       setPreview(await api.uploadFile({ uri: f.uri, name: f.name, mimeType: f.mimeType, file: f.file }));
       setOverrides({});
       setStep('preview');
@@ -71,17 +75,24 @@ export default function ImportScreen() {
   const trySample = () =>
     run('sample', async () => {
       setPreview(await api.trySample(guide?.key ?? 'spreadsheet'));
+      setSampleOnReal((await api.products()).length > 0);
       setOverrides({});
       setStep('preview');
     });
 
-  const confirm = () =>
+  const importNow = () =>
     run('confirm', async () => {
       if (!preview) return;
       const sheets = Object.entries(overrides).map(([i, o]) => ({ index: Number(i), kind: o.kind, mapping: o.mapping }));
       setResult(await api.confirmImport(preview.job_id, sheets));
       setStep('done');
     });
+
+  // Made-up sales mixed into a real store would spoil its numbers.
+  const confirm = () => {
+    if (!sampleOnReal) return void importNow();
+    askFirst({ title: 'Add made-up sales to your store?', body: 'This is a sample file. Its products and sales get mixed in with yours.', action: 'Add them', onYes: () => void importNow() });
+  };
 
   if (!guides && !error) return <Loading />;
 
@@ -93,7 +104,7 @@ export default function ImportScreen() {
         <>
           <View style={{ gap: 4 }}>
             <T kind="title">Where do you sell?</T>
-            <T kind="secondary">Pick one. We&apos;ll show you exactly how to download your sales file. It takes about 2 minutes.</T>
+            <T kind="secondary">Pick one. We show you where to click. It takes about 2 minutes.</T>
           </View>
           {guides.map((g) => (
             <Card
@@ -106,7 +117,7 @@ export default function ImportScreen() {
               <T kind="secondary">{g.what}</T>
             </Card>
           ))}
-          <T kind="muted">Sell in more than one place? Do them one after the other. Everything adds up in one dashboard.</T>
+          <T kind="muted">Sell in more than one place? Do them one after the other; it all adds up.</T>
         </>
       ) : null}
 
@@ -129,13 +140,12 @@ export default function ImportScreen() {
             <T kind="secondary">{guide.tip}</T>
             <T kind="secondary">{guide.stock_tip}</T>
             <T kind="secondary">
-              Downloaded it on a computer? Email the file to yourself or save it to Google Drive, then pick it from there with the button
-              below.
+              File on a computer? Save it to Google Drive or email it to yourself, then pick it here.
             </T>
           </Card>
           <Button title="I have my file: choose it" onPress={pickFile} loading={busy === 'file'} />
           <Button title={`No file yet? Try a sample ${guide.key === 'spreadsheet' ? 'Excel' : guide.name} file`} kind="secondary" onPress={trySample} loading={busy === 'sample'} />
-          <T kind="muted">The sample is made-up data in the same layout as a real {guide.name} download, so you can see how it works.</T>
+          <T kind="muted">The sample is made up. Use it to see how this works.</T>
           <Button title="Back" kind="secondary" onPress={() => setStep('pick')} />
         </>
       ) : null}
@@ -175,8 +185,7 @@ export default function ImportScreen() {
             <Card style={{ gap: Spacing.sm }}>
               <T style={{ fontWeight: '700' }}>Next: how many do you have?</T>
               <T kind="secondary">
-                Sales files don&apos;t include stock. Type the stock for {result.needs_stock.length === 1 ? '1 product' : `${result.needs_stock.length} products`} and we&apos;ll
-                tell you what to reorder and when. Dropshipping? Use your supplier&apos;s stock, or skip this.
+                Type the stock for {count(result.needs_stock.length, 'product')} and we tell you what to reorder and when. Dropshipping? Use your supplier&apos;s stock, or skip this.
               </T>
               <Button title="Add stock counts" onPress={() => router.replace('/stock-counts')} />
             </Card>
@@ -184,7 +193,7 @@ export default function ImportScreen() {
           {result.needs_cost.length ? (
             <Card style={{ gap: Spacing.sm }}>
               <T style={{ fontWeight: '700' }}>Then: what do you pay per item?</T>
-              <T kind="secondary">Add the cost for {result.needs_cost.length === 1 ? '1 product' : `${result.needs_cost.length} products`} so your profit is right.</T>
+              <T kind="secondary">Add the cost for {count(result.needs_cost.length, 'product')} so your profit is right.</T>
               <Button title="Add costs" kind="secondary" onPress={() => router.replace({ pathname: '/stock-counts', params: { tab: 'cost' } })} />
             </Card>
           ) : null}

@@ -215,12 +215,10 @@ export const plural = (n: number, word: string, many = `${word}s`) => `${fmtNum(
 export const change = (cur: number, prev: number): number | null => (prev ? (cur - prev) / Math.abs(prev) : null);
 export const changeWord = (c: number | null) => (c == null ? 'new' : `${c >= 0 ? 'up' : 'down'} ${Math.abs(Math.round(c * 100))}%`);
 
-const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** "Tue 3 Nov" from a UTC day start (ms) or ISO date. */
 export function dayLabel(t: number | string): string {
   const d = typeof t === 'string' ? new Date(`${t}T00:00:00Z`) : new Date(t);
-  return `${WD[d.getUTCDay()]} ${d.getUTCDate()} ${MO[d.getUTCMonth()]}`;
+  return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
 }
 export const dayStart = (t: number) => Math.floor(t / DAY) * DAY;
 

@@ -249,7 +249,9 @@ def forecasts(
             fc_units[k] += fc.weeks[k]
             fc_revenue[k] += fc.weeks[k] * p.sell_price
             fc_profit[k] += fc.weeks[k] * unit_profit
-        if plan.status in ("out_of_stock", "reorder_now"):
+        if p.fulfilment == "dropship":
+            pass  # the supplier holds the stock: nothing to pay up front
+        elif plan.status in ("out_of_stock", "reorder_now"):
             restock_now += plan.reorder_qty * p.cost_price
         elif plan.status == "low":
             restock_soon += plan.reorder_qty * p.cost_price
@@ -270,7 +272,8 @@ def forecasts(
     store_fc = forecast_weekly(store_hist, horizon) if store_hist else None
 
     status_rank = {
-        "out_of_stock": 0, "reorder_now": 1, "low": 2, "stock_unknown": 3, "dead_stock": 4, "overstock": 5, "healthy": 6, "no_demand": 7,
+        "out_of_stock": 0, "reorder_now": 1, "low": 2, "stock_unknown": 3, "on_the_way": 4, "dead_stock": 5, "overstock": 6, "healthy": 7,
+        "no_demand": 8,
     }
     items.sort(key=lambda it: (it["locked"], status_rank.get(it.get("stock_plan", {}).get("status"), 9), -it.get("next_week_revenue", 0)))
 

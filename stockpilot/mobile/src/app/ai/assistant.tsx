@@ -77,7 +77,7 @@ function LocalAssistant() {
       text={text}
       setText={setText}
       send={send}
-      intro="Ask anything about your store: sales, profit, stock, prices, any product, category or period. I work it out from your own numbers, right on your phone, and show how."
+      intro="Ask in your own words. Answers come from your own numbers, right on your phone."
     />
   );
 }

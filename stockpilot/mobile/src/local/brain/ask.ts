@@ -8,12 +8,13 @@ import { Engine as E, type LocalProduct, type LocalSale } from '../engine';
 import { findAlerts } from './alerts';
 import { change, changeWord, DAY, dayLabel, Facts, fmtMoney, fmtNum, fmtPct, inDays, perWeek, plural, type Agg } from './facts';
 import { findLeaks } from './leaks';
+import { answerMore, MORE_RULES, type MoreIntent } from './more-answers';
 import { cap, inP, lastNDays, Matcher, normalise, parseCount, parseMetric, parsePeriods, parsePriceChange, previousPeriod, type Metric, type Period, type Target } from './nlu';
 
 export type Intent =
   | 'greet' | 'help' | 'why' | 'whatif' | 'price' | 'leaks' | 'attention' | 'runout' | 'reorder' | 'cash' | 'stockout' | 'dead'
   | 'bundle' | 'forecast' | 'compare' | 'how_doing' | 'weekday' | 'rank' | 'fees' | 'stock_value' | 'channels' | 'trends'
-  | 'unsupported' | 'metric' | 'product';
+  | 'unsupported' | 'metric' | 'product' | MoreIntent;
 
 export interface AskContext {
   intent?: Intent;
@@ -35,17 +36,17 @@ export interface Answer {
 const RULES: [Intent, RegExp][] = [
   ['greet', /^(hi|hello|hey|yo|hiya|good (morning|afternoon|evening)|thanks|thank you|thx|cheers|ok|okay|great|cool|nice|awesome|perfect)\b[\s!.,]*(stockpilot|there|a lot|so much|mate)?[\s!.]*$/],
   ['help', /\bwhat can you (do|answer|tell)|\bhelp\b|\bwhat (do|can|should) i ask|\bhow do(es)? (this|you) work|\bwhat do you know/],
-  ['unsupported', /\b(customer'?s?'? (names?|emails?|address(es)?)|who (bought|buys|are my customers)|refunds?|returns?\b|reviews?|ratings?|shipping cost|postage cost|ad spend|advertising spend|roas|conversion rate|traffic|page views|visitors)\b/],
+  ['unsupported', /\b(customer'?s?'? (names?|emails?|address(es)?)|who (bought|buys|are my customers)|refunds?|returns?\b|reviews?|ratings?|shipping cost|postage cost|conversion rate|traffic|page views|visitors)\b/],
   ['why', /\bwhy\b|\bwhat (happened|caused|went wrong|changed)|\bthe reason\b|\bexplain (the|my|why)|\bhow come\b/],
-  ['whatif', /\bwhat if\b|\bif i (raise|increase|lower|drop|cut|put|change|charge|sell|discount)|\b(raise|increase|lower|drop|cut|reduce|change) (the |my )?prices?\b|\bput (the )?price (up|down)|\b\d+ ?% (off|discount|more|less|higher|lower|cheaper)/],
+  ['whatif', /\bwhat if\b|\b(raise|increase|lower|drop|cut|reduce|set|change|put)\b.*\b(to|by) [$£€]?\d|\bif i (raise|increase|lower|drop|cut|put|change|charge|sell|discount)|\b(raise|increase|lower|drop|cut|reduce|change) (the |my )?prices?\b|\bput (the )?price (up|down)|\b\d+ ?% (off|discount|more|less|higher|lower|cheaper)/],
   ['price', /\bwhat price|\bwhich price|\bhow much should i (charge|sell|ask|price)|\bwhat (should|do) i (charge|price)|\bprice (should i|to sell|for)|\bwhat to charge|\bunderpriced|\boverpriced|\bright price|\bbest price|\bpricing\b/],
-  ['leaks', /\bleak|\blosing money|\blose money|\blost money|\bwhere am i losing|\bwast(e|ing)|\bmoney (going|disappearing)|\bunprofitable|\bat a loss\b|\bbleeding/],
+  ['leaks', /\bleak|\blosing money|\blose money|\blost money|\bwhere am i losing|\bwast(e|ing)|\bmoney (going|disappearing)|\bunprofitable|\bat a loss\b|\bbleeding|\bprofit leaks?\b/],
   ['runout', /\bwhen (will|does|is|do)\b.*\b(run out|sell out|be out|out of stock|run low)|\bhow long (will|does|do|until)\b.*\b(last|stock)|\bdays of stock|\bweeks of stock|\bdays left|\bhow much stock (is )?left/],
   ['cash', /\b(cash|budget|money) (do i need|needed|for (re)?stock|for (the )?orders|to restock|to reorder)|\bhow much (will|do|would) (the |my )?(re)?orders? cost|\brestock budget|\bcost to restock/],
   ['reorder', /\breorder|\bre-order|\brestock|\border more|\brunning (low|out)|\brun out|\bbuy more|\bwhat (should|do|must) i (need to )?(order|buy|stock)|\bhow (many|much) (should|do) i (order|buy)|\bstock up|\btop up|\breplenish|\bsupplier orders?|\bwhat to order/],
   ['stockout', /\bout of stock|\bsold out|\bstock-?outs?|\bno stock/],
   ['attention', /\b(needs? (my )?attention|urgent|worry|worried|concern|problems?|issues?|anything wrong|going wrong|alerts?|warnings?|anything (i should|to) (know|do|watch)|what should i (do|focus on|work on)|priorit|to-?do|today'?s? (list|tasks)|focus (on )?(today|this week))\b/],
-  ['dead', /\bnot selling|\bdead stock|\bslow(est)?[- ]?(mov|sell)|\bslow sellers?|\bstuck|\btied up|\bclearance|\bclear (out|stock)|\bovers?tock|\btoo much stock|\bget rid of|\bliquidat|\bnot moving|\bnever sold/],
+  ['dead', /\bnot selling|\bdead stock|\bslow(est)?[- ]?(mov|sell)|\bslow sellers?|\bstuck|\btied up|\bclearance|\bclear (out|stock)|\bovers?tock|\btoo much stock|\bget rid of|\bliquidat|\bnot moving|\bnever sold|\b(stop selling|discontinue|delist)|\bwhat (should|can|could) i (discount|clear|put on sale|remove|drop)\b/],
   ['bundle', /\btogether|\bbundles?\b|\bpairs? (well)?|\bcross-?sell|\bupsell|\bfrequently bought/],
   ['forecast', /\bnext (week|month|\d+ weeks|few weeks)|\bforecast|\bpredict|\bexpect(ed)?\b|\bwill i (sell|make|earn)|\bcoming (week|weeks|month)|\bin the future|\bprojection|\bgoing to (sell|make)|\bhow (many|much) will/],
   ['weekday', /\b(best|busiest|worst|quietest|slowest|strongest) (day|days|weekday)|\bwhich day|\bwhat day (of the week|do i sell|sells)|\bday of (the )?week/],
@@ -55,8 +56,8 @@ const RULES: [Intent, RegExp][] = [
   ['rank', /\b(top|best|worst|bottom|most|least|highest|lowest|biggest|smallest|weakest|strongest|leading|popular)\b/],
   ['fees', /\bfees?\b|\bcommission|\bcharges\b/],
   ['stock_value', /\bstock (value|worth)|\bworth of (my )?(stock|inventory)|\binventory (value|worth)|\bvalue of (my )?(stock|inventory)|\bhow much stock (do i have|have i got)|\bunits on hand|\bhow much is my (stock|inventory)/],
-  ['trends', /\btrend(ing|s)?\b|\bbooming|\bwhat (else |new )?(should|could|can) i (sell|add|stock)|\bnew products? (to|ideas?)|\bproduct ideas?|\bwhat'?s hot|\bviral|\bwhat to sell/],
-  ['metric', /\bhow (much|many)|\bwhat (was|were|is|are) (my|the|our)\b|\btotal\b|\brevenue|\bprofit|\bsales\b|\bsold\b|\bmade\b|\bearn|\bturnover|\btakings|\bmargin|\borders\b|\bunits\b/],
+  ['trends', /\btrend(ing|s)?\b|\bbooming|\bwhat (else |new )?(should|could|can) i (sell|add|stock)|^new products?\??$|\bnew products? (to|ideas?)|\bproduct ideas?|\bwhat'?s hot|\bviral|\bwhat to sell/],
+  ['metric', /\bhow (much|many)|\bwhat (was|were|is|are) (my|the|our)\b|\btotal\b|\brevenue|\bprofit|\bsales\b|\bsold\b|\bmade\b|\bearn|\bturnover|\btakings|\bmargin|\borders\b|\bunits\b|\bprofitab|\bmaking (any |good )?money|\bmoney am i making/],
 ];
 
 const FOLLOW_UP = /^(and|what about|how about|and for|same for|ok,? and|now|also|then|and what about|what of)\b/;
@@ -90,13 +91,21 @@ export function ask(question: string, f: Facts, prev: AskContext | null, tools: 
   else if (prodT) target = prodT;
 
   let intents = detect(t);
+  // The more specific questions come first; "why…" and "what if…" stay what they are.
+  // "Why is my profit so low?" is about where the money goes, not about a sudden change.
+  if (intents[0] === 'why' && /\b(profits?|margins?)\b.*\b(low|small|bad|thin)\b|\b(low|small|thin) (profits?|margins?)\b/.test(t)) intents = ['leaks'];
+  let more = intents[0] === 'why' || intents[0] === 'whatif' ? null : (MORE_RULES.find(([, re]) => re.test(t))?.[0] ?? null);
+  // "the Black Friday" is a day, not black products.
+  if (more === 'event' && target) target = match.products(t.replace(/\b(black friday|cyber monday|(mother|father)'?s'? day)\b/g, ' '));
+  if (more === 'have' && /\b(out of|not in) stock\b/.test(t)) more = null;
+  if (more) intents = [...new Set<Intent>([more, ...intents])];
   // A follow-up: "and last month?", "what about the yoga mats?", or just "September?".
   const followUp = !!prev?.intent && (FOLLOW_UP.test(t) || (!intents.length && !target && !!(periods.length || channelT)));
   if (prev?.target && !target && PRONOUN.test(t)) target = { ...prev.target, ids: new Set(prev.target.ids) };
   let intent: Intent;
   if (followUp && prev?.intent && (!intents.length || intents.every((i) => i === 'metric' || i === 'compare'))) {
     // A new period after a question that doesn't use periods ("when will it run out?" → "and in September?") means its numbers.
-    const timeless = !['metric', 'rank', 'why', 'how_doing', 'compare', 'weekday', 'channels', 'fees', 'forecast'].includes(prev.intent);
+    const timeless = !['metric', 'rank', 'why', 'how_doing', 'compare', 'weekday', 'channels', 'fees', 'forecast', 'net'].includes(prev.intent);
     intent = periods.length && timeless ? 'metric' : prev.intent;
     if (!target && prev.target && !channelT) target = { ...prev.target, ids: new Set(prev.target.ids) };
   } else {
@@ -106,7 +115,7 @@ export function ask(question: string, f: Facts, prev: AskContext | null, tools: 
     if (intents.includes('rank') && intents.includes('weekday')) intents = ['weekday'];
     if (intents.includes('rank') && (intents.includes('channels') || /\b(channel|platform|marketplace)/.test(t))) intents = ['channels'];
     if (intents.includes('reorder') && intents.includes('runout')) intents = ['runout'];
-    intent = intents[0] ?? (target ? 'product' : ('unknown' as Intent));
+    intent = intents[0] ?? (target ? 'product' : periods.length || channelT ? 'metric' : ('unknown' as Intent));
   }
   const channel = channelT?.channel ?? (followUp && !target ? prev?.channel ?? null : null);
   const period = periods[0] ?? (followUp && !periods.length ? prev?.period ?? null : null);
@@ -142,6 +151,15 @@ export function ask(question: string, f: Facts, prev: AskContext | null, tools: 
     general: ['What needs my attention?', 'Where am I losing money?', 'Why did sales change this week?'],
   };
 
+  if (MORE_RULES.some(([i]) => i === intent)) {
+    const a = answerMore(intent as MoreIntent, { t, f, target, single, tracked, period, channel, scope: scope(), A });
+    if (a) return a;
+    // It lacked something (a product, a month): fall back to what else the question could be.
+    intent = intents.find((i) => i !== intent && !MORE_RULES.some(([x]) => x === i)) ?? (target ? 'product' : periods.length || channelT ? 'metric' : ('unknown' as Intent));
+    if ((ctx.intent === 'fact' || ctx.intent === 'have') && !target && !periods.length && !channelT && (intent as string) === 'unknown') return A('I can’t find that product in your store. Check the name in Stock, or add it there first.', undefined, ['What are my best sellers?', 'What should I reorder?'], [{ label: 'Stock', href: '/inventory' }]);
+    ctx.intent = intent;
+  }
+
   switch (intent) {
     // ---------------------------------------------------------- small talk
     case 'greet': {
@@ -170,10 +188,9 @@ export function ask(question: string, f: Facts, prev: AskContext | null, tools: 
     case 'unsupported':
       return A(
         "Your sales files don't include that, so I can't answer it truthfully. " +
-          (/(return|refund)/.test(t) ? 'Returns and refunds aren’t in most order exports. If a product gets many returns, lower its stock count when they come back and I’ll adjust.' : /(customer|who bought)/.test(t) ? 'I keep no buyer names or contact details (for privacy, they’re dropped on import).' : /(ad|roas|traffic|visitor|conversion|page)/.test(t) ? 'For ads, the Profit & ads calculator shows the most you can spend per sale before you lose money.' : ''),
+          (/(return|refund)/.test(t) ? 'Returns and refunds aren’t in most order exports. If a product gets many returns, lower its stock count when they come back and I’ll adjust.' : /(customer|who bought)/.test(t) ? 'I keep no buyer names or contact details (for privacy, they’re dropped on import).' : /(traffic|visitor|conversion|page)/.test(t) ? 'Your platform’s own dashboard shows visitors.' : ''),
         undefined,
         ['Where am I losing money?', 'How is my store doing?', 'What should I reorder?'],
-        /(ad|roas)/.test(t) ? [{ label: 'Profit & ads calculator', href: '/calculator' }] : [],
       );
 
     // ---------------------------------------------------------- what needs doing
@@ -217,6 +234,7 @@ export function ask(question: string, f: Facts, prev: AskContext | null, tools: 
           sp.stockout_in_days != null ? `At that pace it runs out in about ${sp.stockout_in_days} days (${sp.stockout_date ? dayLabel(sp.stockout_date) : 'soon'}).` : 'At the current pace it won’t run out in the next 6 months.',
         ];
         if (sp.reorder_qty > 0) lines.push(`Order ${fmtNum(sp.reorder_qty)}${sp.order_by ? ` ${whenText(sp.order_by, now)}` : ''}${single.supplier ? ` from ${single.supplier}` : ''}${single.cost_price ? `, about ${m(sp.reorder_qty * single.cost_price)} at cost` : ''}.`);
+        else if (sp.status === 'on_the_way') lines.push(`${fmtNum(single.incoming_qty ?? 0)} are already on the way, so there's nothing more to order.`);
         else lines.push(sp.status === 'overstock' ? 'No need to reorder: you have plenty.' : 'No need to order yet.');
         return A(
           `${single.name}: ${lines.join(' ')}${sp.notes.length ? `\n${sp.notes.join(' ')}` : ''}`,
@@ -241,12 +259,17 @@ export function ask(question: string, f: Facts, prev: AskContext | null, tools: 
           [{ label: 'Supplier orders', href: '/orders' }],
         );
       }
-      let need = tracked.filter((it) => ['out_of_stock', 'reorder_now', 'low'].includes(it.stock_plan!.status));
+      const short3 = tracked.filter((it) => ['out_of_stock', 'reorder_now', 'low'].includes(it.stock_plan!.status));
+      // Dropship products aren't ordered in; mention them apart.
+      const drop = short3.filter((it) => it.product.fulfilment === 'dropship');
+      let need = short3.filter((it) => it.product.fulfilment !== 'dropship');
+      const ways = tracked.filter((it) => it.stock_plan!.status === 'on_the_way').length;
+      const also = (ways ? `\n${plural(ways, 'product')} ${ways === 1 ? 'is' : 'are'} covered by orders already on the way.` : '') + (intent !== 'runout' && drop.length ? `\nDropship, ask the supplier for more: ${drop.slice(0, 3).map((it) => it.product.name).join(', ')}${drop.length > 3 ? ` and ${drop.length - 3} more` : ''}.` : '');
       if (intent === 'runout') need = tracked.filter((it) => it.stock_plan!.stockout_in_days != null && it.stock_plan!.stockout_in_days <= 21).sort((a, b) => a.stock_plan!.stockout_in_days! - b.stock_plan!.stockout_in_days!);
       if (!need.length) {
         const unknown = tracked.filter((it) => it.stock_plan!.status === 'stock_unknown').length;
         return A(
-          `Nothing${forScope()} needs ordering right now: stock covers the expected sales.${unknown ? ` (${plural(unknown, 'product')} ${unknown === 1 ? 'has' : 'have'} no stock count, so I can't check ${unknown === 1 ? 'it' : 'them'}.)` : ''}${lockedNote()}`,
+          `Nothing${forScope()} needs ordering right now: stock covers the expected sales.${unknown ? ` (${plural(unknown, 'product')} ${unknown === 1 ? 'has' : 'have'} no stock count, so I can't check ${unknown === 1 ? 'it' : 'them'}.)` : ''}${also}${lockedNote()}`,
           undefined, ['What will I sell next week?', 'What’s not selling?', 'Where am I losing money?'],
         );
       }
@@ -262,10 +285,10 @@ export function ask(question: string, f: Facts, prev: AskContext | null, tools: 
         if (!g.length) continue;
         text += `\n${label}:\n` + list(g.slice(0, 5).map((it) => `${it.product.name}: ${it.stock_plan!.reorder_qty ? `order ${fmtNum(it.stock_plan!.reorder_qty)}` : 'check stock'}${it.stock_plan!.order_by && label !== 'Order today' ? ` by ${dayLabel(it.stock_plan!.order_by)}` : ''} (${it.stock_plan!.status === 'out_of_stock' ? 'sold out' : `${it.stock_plan!.stockout_in_days} days left`})`)) + (g.length > 5 ? `\n  …and ${g.length - 5} more` : '');
       }
-      return A(text + lockedNote(), 'Each product’s order covers its supplier’s delivery time plus 2 weeks of forecast sales and a safety buffer. Supplier orders groups them by supplier with the messages written.', ['How much cash do I need to restock?', need[0] ? `When will ${short(need[0].product.name)} run out?` : 'What will I sell next week?', 'What’s not selling?'], [{ label: 'Supplier orders', href: '/orders' }]);
+      return A(text + also + lockedNote(), 'Each product’s order covers its supplier’s delivery time plus 2 weeks of forecast sales and a safety buffer. Supplier orders groups them by supplier with the messages written.', ['How much cash do I need to restock?', need[0] ? `When will ${short(need[0].product.name)} run out?` : 'What will I sell next week?', 'What’s not selling?'], [{ label: 'Supplier orders', href: '/orders' }]);
     }
     case 'cash': {
-      const need = tracked.filter((it) => ['out_of_stock', 'reorder_now', 'low'].includes(it.stock_plan!.status));
+      const need = tracked.filter((it) => it.product.fulfilment !== 'dropship' && ['out_of_stock', 'reorder_now', 'low'].includes(it.stock_plan!.status));
       const nowCost = need.filter((it) => it.stock_plan!.status !== 'low').reduce((x, it) => x + it.stock_plan!.reorder_qty * it.product.cost_price, 0);
       const soonCost = need.filter((it) => it.stock_plan!.status === 'low').reduce((x, it) => x + it.stock_plan!.reorder_qty * it.product.cost_price, 0);
       const k = f.agg(now - 30 * DAY, now);
@@ -510,9 +533,9 @@ export function ask(question: string, f: Facts, prev: AskContext | null, tools: 
     // ---------------------------------------------------------- prices
     case 'whatif':
     case 'price': {
-      const pr = single ?? (target && target.ids.size ? null : null);
+      const pr = single;
       if (!pr) {
-        if (target?.kind === 'group') return A(`Which one? ${target.label} covers several products. Try the full name, e.g. “What price should I charge for ${name([...target.ids][0])}?”`);
+        if (target?.kind === 'group') return A(`Which one? ${target.label[0].toUpperCase() + target.label.slice(1)} have different prices. Try the full name, e.g. “What price should I charge for ${name([...target.ids][0])}?”`);
         // "What if I raise all my prices by 10%?": the whole store (or category, supplier, channel).
         const storeChange = intent === 'whatif' ? parsePriceChange(t) : null;
         if (storeChange?.pct) {
@@ -539,7 +562,7 @@ export function ask(question: string, f: Facts, prev: AskContext | null, tools: 
       const unit = price - fee - pr.cost_price, monthly = ue ? ue.units / 3 : 0;
       const at = (marg: number) => { const k = 1 - feeRate - marg; return k > 0.05 ? pr.cost_price / k : null; };
       const lines = [`Sells for about ${m(price)}${ue ? ` (average of the last 90 days, ${fmtNum(ue.units)} sold)` : ''}. You pay ${pr.cost_price ? m(pr.cost_price) : 'an unknown cost'}, fees take about ${m(fee)}, so you keep ${m(unit)} a sale (${fmtPct(unit / price)}).`];
-      const how = `Fees are your average for this product (${fmtPct(feeRate)} of the price). Profit ignores shipping and ads; the Profit & ads calculator includes them.`;
+      const how = `Fees are your average for this product (${fmtPct(feeRate)} of the price). Profit ignores shipping and ads; the Profit calculator includes them.`;
       if (!pr.cost_price) return A(`${pr.name}: ${lines[0]}\nAdd what you pay per item and I can tell you the right price.`, how, [], [{ label: 'Add costs', href: '/stock-counts?tab=cost' }]);
       const change = intent === 'whatif' ? parsePriceChange(t) : null;
       if (change) {
@@ -571,6 +594,7 @@ export function ask(question: string, f: Facts, prev: AskContext | null, tools: 
       const a = aggOf(p), b = aggOf(prevP), met = ctx.metric ?? 'revenue';
       if (!a.units) {
         const last = ids ? Math.max(...[...ids].map((id) => f.lastSoldAt(id) ?? 0)) : f.lastSale ?? 0;
+        if (f.firstSale && p.to <= f.firstSale) return A(`Your sales here only start on ${dayLabel(f.firstSale)}. Import an older file from your shop to see earlier days.`, undefined, sug.general, [{ label: 'Import sales', href: '/import' }]);
         return A(`No sales${forScope()} ${inP(p)}.${last ? ` The last one was on ${dayLabel(last)}.` : ''}`, undefined, target ? sug.product(target.label) : sug.general);
       }
       const ch = (x: number, y: number) => (y ? ` (${changeWord(change(x, y))} on ${prevP.label})` : '');
@@ -584,10 +608,10 @@ export function ask(question: string, f: Facts, prev: AskContext | null, tools: 
         margin: `Margin after fees${forScope()} ${inP(p)}: ${fmtPct(a.profit / a.revenue)} (${m(a.profit)} profit on ${m(a.revenue)}).`,
       };
       let text = lead[met] + `\n` + list([`Revenue ${m(a.revenue)}`, `Profit after fees ${m(a.profit)}`, `${fmtNum(a.units)} items in ${fmtNum(a.orders)} orders`, `Fees ${m(a.fees)}`].filter((_, i) => !(met === 'revenue' && i === 0) && !(met === 'profit' && i === 1)));
-      if (target && target.ids.size > 1 && target.kind !== 'channel') {
+      if ((target && target.ids.size > 1 && target.kind !== 'channel') || (!target && !channel && /^what(('?s| has| have)? sold| did i sell)\b/.test(t))) {
         const by = f.aggBy(p.from, p.to, (s) => s.pid, ids);
         const top = [...by.entries()].sort((x, y) => (met === 'units' ? y[1].units - x[1].units : y[1].revenue - x[1].revenue)).slice(0, 4);
-        text += `\nBiggest within it:\n` + list(top.map(([id, x]) => `${name(id)}: ${met === 'units' ? `${fmtNum(x.units)} sold` : m(x.revenue)}`));
+        text += `\n${target ? 'Biggest within it' : 'Sold most'}:\n` + list(top.map(([id, x]) => `${name(id)}: ${met === 'units' ? `${fmtNum(x.units)} sold` : m(x.revenue)}`));
       }
       if (a.costMissingUnits && (met === 'profit' || met === 'margin')) text += `\n${fmtNum(a.costMissingUnits)} of these items have no cost price, so profit is overstated.`;
       return A(text, `Added up every sale${forScope()} from ${dayLabel(p.from)} to ${dayLabel(p.to - 1)}. Profit is revenue minus what you pay per item minus each channel's fee.`, target?.kind === 'product' ? sug.product(target.label) : ['Why did it change?', `Compare ${p.label} with ${prevP.label}`, 'What are my top 5 products?']);
@@ -622,7 +646,7 @@ export function ask(question: string, f: Facts, prev: AskContext | null, tools: 
   // Didn't understand: say so, and offer what's close.
   const close = ctx.target ? sug.product(ctx.target.label) : periods.length ? [`How much did I make ${periods[0].label}?`, `Top 5 products ${periods[0].label}`, 'What needs my attention?'] : ['What needs my attention?', 'How is my store doing?', 'What should I reorder?'];
   return A(
-    "I'm not sure what you mean. I can answer questions about your sales, profit, stock, reorders, prices, trends and forecasts, for any product, category, supplier, channel or period. Try one of these, or ask “what can you do?”",
+    "I didn't get that. Try naming a product, a month, or what you want to know: sales, profit, stock, what to order, prices. Or tap one of these.",
     undefined, close,
   );
 }

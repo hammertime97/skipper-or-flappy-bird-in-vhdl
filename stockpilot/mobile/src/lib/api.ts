@@ -13,6 +13,7 @@ import type {
   ForecastResponse,
   ListingPlatform,
   ListingReport,
+  OpenOrder,
   Product,
   ProductCheckReport,
   ProductDetail,
@@ -24,6 +25,7 @@ import type {
 import type { AlertReport } from '@/local/brain/alerts';
 import type { Answer, AskContext } from '@/local/brain/ask';
 import type { LeakReport } from '@/local/brain/leaks';
+import type { MonthCosts, MonthReport } from '@/local/ledger';
 
 import { ApiError } from './api-error';
 
@@ -89,7 +91,7 @@ async function request<T>(method: string, path: string, body?: unknown, form?: F
 
 const onPhoneOnly = () => new ApiError('This works in on-phone mode (Account → Use on this phone).', 501, 'on_phone_only');
 
-export type ProductInput = Omit<Product, 'id' | 'archived' | 'created_at' | 'stock_known' | 'stage' | 'source'>;
+export type ProductInput = Omit<Product, 'id' | 'archived' | 'created_at' | 'stock_known' | 'stage' | 'source'> & { stock_known?: boolean };
 
 const remoteApi = {
   register: (email: string, password: string) =>
@@ -146,6 +148,18 @@ const remoteApi = {
   // The on-phone brain. A server build answers these on the phone too (see setLocalApi); here they say so.
   leaks: (): Promise<LeakReport> => Promise.reject(onPhoneOnly()),
   alerts: (): Promise<AlertReport> => Promise.reject(onPhoneOnly()),
+  /** Supplier orders the seller placed: they count as on the way until they arrive. */
+  purchaseOrders: (): Promise<OpenOrder[]> => Promise.reject(onPhoneOnly()),
+  placeOrder: (_supplier: string, _items: { id: number; qty: number }[]): Promise<void> => Promise.reject(onPhoneOnly()),
+  closeOrder: (_id: number, _how: 'arrived' | 'cancelled'): Promise<void> => Promise.reject(onPhoneOnly()),
+  /** Take back a sale recorded by hand (id from recent_sales). */
+  undoSale: (_id: number): Promise<void> => Promise.reject(onPhoneOnly()),
+  /** Month by month, what's left after fees, products, ads and other costs. */
+  moneyReport: (): Promise<MonthReport[]> => Promise.reject(onPhoneOnly()),
+  setMonthCosts: (_month: string, _costs: MonthCosts): Promise<void> => Promise.reject(onPhoneOnly()),
+  /** Everything on this phone as one file, and back again. */
+  backup: (): Promise<string> => Promise.reject(onPhoneOnly()),
+  restore: (_raw: string): Promise<{ products: number; sales: number }> => Promise.reject(onPhoneOnly()),
   askBrain: (_question: string, _ctx: AskContext | null): Promise<Answer> => Promise.reject(onPhoneOnly()),
 
   weeklyBrief: () => request<WeeklyBriefReport>('POST', '/ai/weekly-brief'),

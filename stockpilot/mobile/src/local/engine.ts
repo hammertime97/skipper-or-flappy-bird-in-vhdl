@@ -5,6 +5,8 @@
 import './engine-setup';
 import './generated/engine.js';
 
+import type { MonthCosts, PurchaseOrder } from './ledger';
+
 export type Row = string[];
 export interface Analysis {
   platform: string;
@@ -37,6 +39,8 @@ export interface LocalProduct {
   stage: 'active' | 'idea' | 'archived';
   source: string;
   created_at: number;
+  /** When the stock count was last known to be right; later sales come off it on import. */
+  counted_at?: number;
 }
 export interface LocalSale {
   pid: number;
@@ -45,12 +49,18 @@ export interface LocalSale {
   when: number;
   channel: string;
   order: string;
+  /** Recorded by hand: how many came off the stock, so undo puts back exactly that. */
+  took?: number;
 }
 export interface LocalStore {
   products: LocalProduct[];
   sales: LocalSale[];
   keys: Set<string>;
   nextId: number;
+  /** Supplier orders the seller marked as placed. */
+  orders?: PurchaseOrder[];
+  /** The seller's own monthly costs, by month ("2026-11"). */
+  costs?: Record<string, MonthCosts>;
   user: { niche: string; market: string; currency: string; store_name: string; fees: Record<string, { pct: number; fixed: number }> };
 }
 
@@ -64,7 +74,7 @@ export const Engine = (globalThis as any).Engine as {
   missingFor: (kind: string, mapping: Record<string, number>) => string[];
   newStore: () => LocalStore;
   addProduct: (store: LocalStore, fields: Partial<LocalProduct>) => LocalProduct;
-  applyImport: (store: LocalStore, sheets: { a: Analysis; x: Extracted }[]) => any;
+  applyImport: (store: LocalStore, sheets: { a: Analysis; x: Extracted }[], now?: number) => any;
   feeTable: (fees: LocalStore['user']['fees']) => Record<string, { label: string; pct: number; fixed: number }>;
   channelKey: (channel: string) => string;
   productStats: (store: LocalStore, products: LocalProduct[], now: number) => Record<number, any>;
@@ -79,7 +89,7 @@ export const Engine = (globalThis as any).Engine as {
   upcomingEvents: (now: number, weeks?: number) => any[];
   focusList: (store: LocalStore, products: LocalProduct[], now: number) => any;
   bundles: (store: LocalStore, products: LocalProduct[], now: number) => any;
-  smartPlan: (forecast: any, dash: any, focus: any, bundles: any, currency: string, today: string) => any;
+  smartPlan: (forecast: any, dash: any, focus: any, bundles: any, currency: string, today: string, maxActions?: number) => any;
   DAY: number;
 };
 export const ENGINE_CONFIG = (globalThis as any).ENGINE_CONFIG as {

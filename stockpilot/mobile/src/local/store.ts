@@ -5,6 +5,8 @@ import { Platform } from 'react-native';
 import { Engine, type LocalStore } from './engine';
 
 const FILE_NAME = 'stockpilot-local.json';
+// The save before the latest one: if the phone dies halfway through a save, the app opens this instead of starting empty.
+const PREVIOUS = 'stockpilot-local.previous.json';
 const WEB_KEY = 'stockpilot.local';
 
 export interface Saved {
@@ -13,29 +15,34 @@ export interface Saved {
   email: string;
 }
 
-function serialise(s: Saved): string {
+export function serialise(s: Saved): string {
   const st = s.store;
   return JSON.stringify({
     plan: s.plan,
     email: s.email,
     products: st.products,
-    sales: st.sales.map((x) => [x.pid, x.qty, x.price, x.when, x.channel, x.order]),
+    sales: st.sales.map((x) => (x.took === undefined ? [x.pid, x.qty, x.price, x.when, x.channel, x.order] : [x.pid, x.qty, x.price, x.when, x.channel, x.order, x.took])),
     keys: [...st.keys],
     nextId: st.nextId,
     user: st.user,
+    orders: st.orders ?? [],
+    costs: st.costs ?? {},
   });
 }
 
-function parse(raw: string): Saved {
+export function parse(raw: string): Saved {
   const d = JSON.parse(raw);
+  if (!d || !Array.isArray(d.products) || !Array.isArray(d.sales)) throw new Error('Not a StockPilot data file');
   const st = Engine.newStore();
   st.products = d.products ?? [];
-  st.sales = (d.sales ?? []).map(([pid, qty, price, when, channel, order]: [number, number, number, number, string, string]) => ({
-    pid, qty, price, when, channel, order,
+  st.sales = (d.sales ?? []).map(([pid, qty, price, when, channel, order, took]: [number, number, number, number, string, string, number?]) => ({
+    pid, qty, price, when, channel, order, ...(took === undefined ? {} : { took }),
   }));
   st.keys = new Set(d.keys ?? []);
   st.nextId = d.nextId ?? 1;
   st.user = { ...st.user, ...(d.user ?? {}) };
+  st.orders = d.orders ?? [];
+  st.costs = d.costs ?? {};
   return { store: st, plan: d.plan === 'pro' ? 'pro' : 'free', email: d.email ?? '' };
 }
 
@@ -45,8 +52,21 @@ export async function load(): Promise<Saved | null> {
       const raw = globalThis.localStorage?.getItem(WEB_KEY);
       return raw ? parse(raw) : null;
     }
-    const f = new File(Paths.document, FILE_NAME);
-    return f.exists ? parse(await f.text()) : null;
+    for (const name of [FILE_NAME, PREVIOUS]) {
+      try {
+        const f = new File(Paths.document, name);
+        if (f.exists) return parse(await f.text());
+      } catch (e) {
+        console.warn(`Could not read ${name}`, e);
+        // Set the broken file aside, so the next save doesn't copy it over the good one.
+        try {
+          await new File(Paths.document, name).move(new File(Paths.document, `${name}.broken`), { overwrite: true });
+        } catch {
+          // It stays where it is.
+        }
+      }
+    }
+    return null;
   } catch (e) {
     console.warn('Could not read the on-phone store', e);
     return null;
@@ -54,14 +74,25 @@ export async function load(): Promise<Saved | null> {
 }
 
 let pending: ReturnType<typeof setTimeout> | null = null;
+let unsaved: Saved | null = null;
+let writing: Promise<void> = Promise.resolve();
 
 /** Save soon (several changes in a row are written once). */
 export function save(s: Saved) {
+  unsaved = s;
   if (pending) clearTimeout(pending);
-  pending = setTimeout(() => {
-    pending = null;
-    void write(s);
-  }, 300);
+  pending = setTimeout(() => void flush(), 300);
+}
+
+/** Write any change that hasn't been saved yet, now (the app is going to the background). */
+export function flush(): Promise<void> {
+  if (pending) clearTimeout(pending);
+  pending = null;
+  const s = unsaved;
+  unsaved = null;
+  // One save at a time, in order.
+  if (s) writing = writing.then(() => write(s));
+  return writing;
 }
 
 async function write(s: Saved) {
@@ -72,7 +103,8 @@ async function write(s: Saved) {
       return;
     }
     const f = new File(Paths.document, FILE_NAME);
-    if (!f.exists) f.create();
+    if (f.exists) await f.copy(new File(Paths.document, PREVIOUS), { overwrite: true });
+    else f.create();
     await f.write(raw);
   } catch (e) {
     console.warn('Could not save the on-phone store', e);
@@ -152,12 +184,14 @@ export function saveForecastMemo(memo: Memo) {
 export async function wipe() {
   if (pending) clearTimeout(pending);
   pending = null;
+  unsaved = null;
+  await writing;
   if (Platform.OS === 'web') {
     globalThis.localStorage?.removeItem(WEB_KEY);
     globalThis.localStorage?.removeItem(MEMO_KEY);
     return;
   }
-  for (const name of [FILE_NAME, MEMO_FILE]) {
+  for (const name of [FILE_NAME, PREVIOUS, MEMO_FILE]) {
     const f = new File(Paths.document, name);
     if (f.exists) f.delete();
   }

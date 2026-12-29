@@ -39,7 +39,7 @@ TOOLS: list[dict] = [
                 "sku": {"type": "string", "description": "Exact SKU, or empty for all products."},
                 "status": {
                     "type": "string",
-                    "enum": ["any", "out_of_stock", "reorder_now", "low", "healthy", "overstock", "dead_stock", "no_demand"],
+                    "enum": ["any", "out_of_stock", "reorder_now", "low", "on_the_way", "healthy", "overstock", "dead_stock", "no_demand"],
                 },
             },
             "required": ["sku", "status"],

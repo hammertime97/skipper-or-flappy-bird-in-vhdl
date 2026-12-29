@@ -7,6 +7,7 @@ import { CURRENCIES } from '@/lib/format';
 import type { RemoteApi } from '@/lib/api';
 import type {
   BillingStatus,
+  BriefAction,
   Dashboard,
   ForecastResponse,
   ImportPreview,
@@ -27,6 +28,7 @@ import { ask as brainAsk } from './brain/ask';
 import { Facts, type FcData } from './brain/facts';
 import { findLeaks, type LeakReport } from './brain/leaks';
 import { Engine as E, ENGINE_CONFIG as CFG, type Analysis, type Extracted, type LocalProduct, type LocalStore, type Row } from './engine';
+import { closeOrder, moneyReport, orders, placeOrder, receiveByHand, setMonthCosts } from './ledger';
 import * as storage from './store';
 
 // How many products get forecasts, reorder dates and supplier orders (best sellers first). Pro: three times Free.
@@ -38,6 +40,12 @@ const TRENDS_URL = (process.env.EXPO_PUBLIC_TRENDS_URL ?? '').trim();
 const TRENDS_MAX_AGE = 24 * 3600 * 1000; // look for a newer list at most once a day
 const PREVIEW_ROWS = 4;
 const DAY = E.DAY;
+
+/**
+ * "Now" as the seller's own clock reads it. Sales files carry the platform's clock times without a time zone,
+ * so days ("today", "last week", the daily chart) are the seller's days, not London's.
+ */
+const wallNow = () => Date.now() - new Date().getTimezoneOffset() * 60_000;
 
 interface SampleBundle {
   key: string;
@@ -114,6 +122,8 @@ interface Job {
 export interface LocalHandle {
   api: RemoteApi;
   setPlan: (plan: Plan) => void;
+  /** Save anything not saved yet, now. */
+  flush: () => Promise<void>;
 }
 
 export async function startLocal(email = ''): Promise<LocalHandle> {
@@ -134,7 +144,7 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
   const limit = () => (plan === 'pro' ? PRO_PRODUCTS : FREE_PRODUCTS);
   // Weekly sales end at the end of today, so a day's forecasts can be remembered (memo) and saved:
   // after the first time, screens open instantly even with hundreds of products.
-  const histEnd = () => Math.floor(Date.now() / DAY) * DAY + DAY;
+  const histEnd = () => Math.floor(wallNow() / DAY) * DAY + DAY;
   const memo = new Map<string, unknown>();
   let memoDay = 0;
   const savedMemo = await storage.loadForecastMemo();
@@ -155,7 +165,7 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
         memoDay = end;
       }
       // Work out the forecasts that aren't remembered yet, a slice at a time, so the app never freezes.
-      const now = Date.now(), bySale = E.salesByProduct(store);
+      const now = wallNow(), bySale = E.salesByProduct(store);
       let started = Date.now(), computed = 0;
       for (const p of E.rank(store, E.activeProducts(store), now).slice(0, limit())) {
         const before = memo.size;
@@ -186,7 +196,7 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
     const F = await forecastsRaw();
     const key = `${version}:${plan}:${histEnd()}`;
     if (brain?.key !== key) {
-      brain = { key, facts: new Facts(store, Date.now(), F as unknown as FcData, plan === 'pro', store.user.currency || 'USD', limit()), leaks: null };
+      brain = { key, facts: new Facts(store, wallNow(), F as unknown as FcData, plan === 'pro', store.user.currency || 'USD', limit()), leaks: null };
     }
     brain.leaks ??= findLeaks(brain.facts, null);
     return brain as { key: string; facts: Facts; leaks: LeakReport };
@@ -216,7 +226,7 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
   });
 
   function dashboard(): Dashboard {
-    const d = E.dashboard(store, Date.now());
+    const d = E.dashboard(store, wallNow());
     const out = (ps: LocalProduct[]) => ps.map((p) => productOut(p, d.stats[p.id]));
     return {
       store_name: store.user.store_name, currency: store.user.currency || 'USD', kpis: d.kpis, daily: d.daily, channels: d.channels,
@@ -234,7 +244,7 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
   }
 
   function insightsData(): Insights {
-    const now = Date.now(), ps = E.activeProducts(store);
+    const now = wallNow(), ps = E.activeProducts(store);
     return { focus: E.focusList(store, ps, now), bundles: E.bundles(store, ps, now) };
   }
 
@@ -254,7 +264,7 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
       : a.kind === 'orders'
         ? x.orders.slice(0, PREVIEW_ROWS).map((o) => ({ date: new Date(o.when).toISOString().slice(0, 10), product: o.name, quantity: o.quantity, price: o.unit_price }))
         : x.stock.slice(0, PREVIEW_ROWS).map((s) => ({ product: s.name, sku: s.sku, stock: s.stock, cost: s.cost, price: s.price }));
-    const summary = x ? E.summary(a, x, Date.now()) : { headline: 'We need your help with a few columns.', notes: [] };
+    const summary = x ? E.summary(a, x, wallNow()) : { headline: 'We need your help with a few columns.', notes: [] };
     return {
       sheet: t.sheet, platform: a.platform, platform_name: CFG.platform_names[a.platform] ?? a.platform, kind: a.kind, columns: a.columns,
       reads: E.describe(a), missing: a.missing.map((m) => CFG.role_labels[m]), ready: !!x && (x.orders.length > 0 || x.stock.length > 0),
@@ -302,7 +312,7 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
     // Move the sample's dates so its newest sale is yesterday, whenever it's opened.
     let newest = 0;
     for (const t of tables) if (t.x) for (const o of t.x.orders) newest = Math.max(newest, o.when);
-    const yesterday = Math.floor(Date.now() / DAY) * DAY - DAY;
+    const yesterday = Math.floor(wallNow() / DAY) * DAY - DAY;
     const shift = newest ? Math.round((yesterday - Math.floor(newest / DAY) * DAY) / DAY) * DAY : 0;
     for (const t of tables) if (t.x) shifted(t.x, shift);
     return { s, tables, shift };
@@ -323,7 +333,10 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
     }
     const ok = job.tables.filter((t) => !t.a.missing.length && t.x).map((t) => ({ a: t.a, x: t.x as Extracted }));
     if (!ok.length) throw new ApiError('Pick the missing columns first.', 400, 'import_error');
-    const res = E.applyImport(store, ok);
+    // A sale stamped a few hours ahead (another time zone) happened by now.
+    const now = wallNow();
+    for (const { x } of ok) for (const o of x.orders) if (o.when >= now) o.when = now - 1000;
+    const res = E.applyImport(store, ok, now);
     changed();
     return {
       sales_added: res.sales_added, duplicates_skipped: res.duplicates_skipped, products_created: res.products_created,
@@ -331,6 +344,15 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
       needs_stock: res.needs_stock.map((p: LocalProduct) => ({ id: p.id, sku: p.sku, name: p.name })),
       needs_cost: res.needs_cost.map((p: LocalProduct) => ({ id: p.id, sku: p.sku, name: p.name, sell_price: p.sell_price })),
     };
+  }
+
+  /** A short unique SKU from the product's name, for sellers who don't use SKUs. */
+  function newSku(name: string): string {
+    const base = name.toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 20).replace(/-+$/, '') || 'ITEM';
+    const used = new Set(store.products.map((p) => p.sku.toUpperCase()));
+    let sku = base;
+    for (let n = 2; used.has(sku); n++) sku = `${base}-${n}`;
+    return sku;
   }
 
   function nameStoreAfter(s: SampleBundle) {
@@ -360,36 +382,42 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
     dashboard: async () => dashboard(),
     products: async (q = '') => {
       const ql = q.toLowerCase(), ps = E.activeProducts(store).filter((p) => !ql || `${p.name} ${p.sku} ${p.category}`.toLowerCase().includes(ql));
-      const st = E.productStats(store, ps, Date.now());
+      const st = E.productStats(store, ps, wallNow());
       return ps.map((p) => productOut(p, st[p.id]));
     },
     product: async (id) => {
       const p = byId(id);
       if (!p) throw notFound();
-      const now = Date.now(), st = E.productStats(store, [p], now)[p.id];
+      const now = wallNow(), st = E.productStats(store, [p], now)[p.id];
       const { history, fc, plan: sp } = E.productForecast(store, p, now, 4, memo, null, histEnd());
       const locked = p.stage === 'active' && (await forecastsRaw()).items.some((it: { product: LocalProduct; locked: boolean }) => it.locked && it.product.id === p.id);
       const recent = store.sales.map((s, i) => ({ s, i })).filter(({ s }) => s.pid === p.id && s.when < now).sort((a, b) => b.s.when - a.s.when).slice(0, 20);
       const out: ProductDetail = {
         ...productOut(p, st), weekly_units: history, locked,
-        recent_sales: recent.map(({ s, i }) => ({ id: i, quantity: s.qty, unit_price: s.price, channel: s.channel, sold_at: new Date(s.when).toISOString() })),
+        recent_sales: recent.map(({ s, i }) => ({ id: i, manual: (s.order ?? '').startsWith('manual-'), quantity: s.qty, unit_price: s.price, channel: s.channel, sold_at: new Date(s.when).toISOString() })),
       };
       if (!locked) Object.assign(out, { forecast: fc, stock_plan: sp });
       return out;
     },
     createProduct: async (body) => {
-      if (store.products.some((p) => p.stage !== 'archived' && p.sku.toUpperCase() === body.sku.toUpperCase())) {
+      if (body.sku && store.products.some((p) => p.stage !== 'archived' && p.sku.toUpperCase() === body.sku.toUpperCase())) {
         throw new ApiError(`SKU ${body.sku} already exists`, 409);
       }
-      const p = E.addProduct(store, { ...body, stock_known: true, stage: 'active', created_at: Date.now() } as Partial<LocalProduct>);
+      const fields = { ...body, sku: body.sku || newSku(body.name), stock_known: body.stock_known !== false, stage: 'active' as const, counted_at: wallNow() };
+      // Adding back something that was archived brings back its sales history too.
+      const old = store.products.find((p) => p.stage === 'archived' && p.sku.toUpperCase() === fields.sku.toUpperCase());
+      const p = old ? Object.assign(old, fields) : E.addProduct(store, { ...fields, created_at: wallNow() } as Partial<LocalProduct>);
       changed();
       return productOut(p);
     },
     updateProduct: async (id, patch) => {
       const p = byId(id);
       if (!p) throw notFound();
+      if (patch.stock_qty !== undefined && (patch.stock_qty !== p.stock_qty || !p.stock_known)) {
+        p.stock_known = true;
+        p.counted_at = wallNow();
+      }
       Object.assign(p, Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined && v !== null)));
-      if (patch.stock_qty !== undefined) p.stock_known = true;
       changed();
       return productOut(p);
     },
@@ -401,21 +429,69 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
     adjustStock: async (id, delta, receiveIncoming = false) => {
       const p = byId(id);
       if (!p) throw notFound();
-      p.stock_qty = (p.stock_known ? p.stock_qty : 0) + delta;
+      p.stock_qty = Math.max(0, (p.stock_known ? p.stock_qty : 0) + delta);
       p.stock_known = true;
-      if (receiveIncoming && delta > 0) p.incoming_qty = Math.max(0, (p.incoming_qty ?? 0) - delta);
+      p.counted_at ??= wallNow();
+      if (receiveIncoming && delta > 0) {
+        p.incoming_qty = Math.max(0, (p.incoming_qty ?? 0) - delta);
+        receiveByHand(store, p.id, delta, wallNow());
+      }
       changed();
       return productOut(p);
     },
     recordSale: async (productId, quantity, unitPrice, channel = '') => {
       const p = byId(productId);
       if (!p) throw notFound();
-      const now = Date.now();
-      store.sales.push({ pid: p.id, qty: quantity, price: unitPrice ?? p.sell_price, when: now - 1000, channel, order: `manual-${now}` });
-      if (p.stock_known) p.stock_qty -= quantity;
+      const now = wallNow();
+      const took = p.stock_known ? Math.min(quantity, Math.max(0, p.stock_qty)) : 0;
+      p.stock_qty -= took;
+      store.sales.push({ pid: p.id, qty: quantity, price: unitPrice ?? p.sell_price, when: now - 1000, channel, order: `manual-${now}`, took });
       changed();
       return { product_id: p.id, quantity };
     },
+    undoSale: async (id) => {
+      const s = store.sales[id];
+      if (!s || !(s.order ?? '').startsWith('manual-')) throw notFound();
+      store.sales.splice(id, 1);
+      const p = store.products.find((x) => x.id === s.pid);
+      if (p?.stock_known) p.stock_qty += s.took ?? s.qty;
+      changed();
+    },
+
+    purchaseOrders: async () =>
+      orders(store).filter((o) => o.status === 'open').sort((a, b) => a.due_at - b.due_at).map((o) => ({
+        id: o.id, supplier: o.supplier, placed_at: iso(o.placed_at)!, due_at: iso(o.due_at)!, days_left: Math.ceil((o.due_at - wallNow()) / DAY),
+        cost: o.items.reduce((x, it) => x + it.qty * it.cost, 0),
+        items: o.items.map((it) => ({ id: it.pid, qty: it.qty, name: store.products.find((p) => p.id === it.pid)?.name ?? 'Removed product' })),
+      })),
+    placeOrder: async (supplier, items) => {
+      if (!placeOrder(store, supplier, items, wallNow())) throw new ApiError('Pick at least one product and a quantity.', 400);
+      changed();
+    },
+    closeOrder: async (id, how) => {
+      if (!closeOrder(store, id, how, wallNow())) throw notFound();
+      changed();
+    },
+
+    moneyReport: async () => moneyReport(store, wallNow()),
+    setMonthCosts: async (month, costs) => {
+      setMonthCosts(store, month, costs);
+      changed();
+    },
+
+    backup: async () => storage.serialise({ store, plan, email: saved.email }),
+    restore: async (raw) => {
+      let next: LocalStore;
+      try {
+        next = storage.parse(raw).store;
+      } catch {
+        throw new ApiError("This isn't a StockPilot backup file. Pick the file called stockpilot-backup-….json.", 400);
+      }
+      store = next;
+      changed();
+      return { products: E.activeProducts(store).length, sales: store.sales.length };
+    },
+
     forecasts: async () => forecasts(),
     importGuides: async () => ({ guides: CFG.guides, roles: CFG.role_labels }),
     importSamples: async () =>
@@ -452,6 +528,7 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
         if (!p) continue;
         p.stock_qty = Math.round(it.stock_qty);
         p.stock_known = true;
+        p.counted_at = wallNow();
         updated++;
       }
       changed();
@@ -482,7 +559,7 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
       }
       const p = E.addProduct(store, {
         sku: `IDEA-${String(store.nextId).padStart(4, '0')}`, name: idea.name, stage: 'idea', stock_known: false,
-        sell_price: idea.est_price ?? 0, cost_price: idea.est_cost ?? 0, category: (idea.note ?? '').slice(0, 120), source: 'trends', created_at: Date.now(),
+        sell_price: idea.est_price ?? 0, cost_price: idea.est_cost ?? 0, category: (idea.note ?? '').slice(0, 120), source: 'trends', created_at: wallNow(),
       });
       changed();
       return productOut(p);
@@ -499,6 +576,7 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
       if (body.stock_qty !== undefined) {
         p.stock_qty = body.stock_qty;
         p.stock_known = true;
+        p.counted_at = wallNow();
       }
       if (body.fulfilment === 'own_stock' || body.fulfilment === 'dropship') p.fulfilment = body.fulfilment;
       p.stage = 'active';
@@ -512,8 +590,9 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
     insights: async () => insightsData(),
     plan: async (): Promise<SmartPlan> => {
       const F = await forecastsRaw(), ins = insightsData();
-      const plan = E.smartPlan(F, E.dashboard(store, Date.now()), ins.focus, ins.bundles, store.user.currency || 'USD', new Date().toISOString().slice(0, 10));
-      return { ...plan, store_forecast: F.store, events: F.events, locked_count: F.locked_count };
+      const plan = E.smartPlan(F, E.dashboard(store, wallNow()), ins.focus, ins.bundles, store.user.currency || 'USD', new Date(wallNow()).toISOString().slice(0, 10), 1000);
+      const ids = new Map(E.activeProducts(store).map((p) => [p.sku, p.id]));
+      return { ...plan, actions: plan.actions.map((a: BriefAction) => ({ ...a, product_id: a.sku ? ids.get(a.sku) : undefined })), store_forecast: F.store, events: F.events, locked_count: F.locked_count };
     },
     trendLibrary: async (): Promise<TrendLibrary> => {
       const lib = await latestTrends(), t = (store.user.niche || '').toLowerCase();
@@ -581,6 +660,7 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
 
   return {
     api,
+    flush: storage.flush,
     setPlan: (p) => {
       plan = p;
       changed();

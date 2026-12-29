@@ -403,7 +403,8 @@ def parse_date(value: str, day_first: bool | None = None) -> datetime | None:
         return datetime(1899, 12, 30, tzinfo=timezone.utc) + timedelta(days=float(v))
     try:
         dt = datetime.fromisoformat(v.replace("Z", "+00:00"))
-        return dt.astimezone(timezone.utc) if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+        # The clock time as the platform shows it (an offset is dropped), so days add up like in the seller's own dashboard.
+        return dt.replace(tzinfo=timezone.utc)
     except ValueError:
         pass
     v = re.sub(r"\s+[+-]\d{2}:?\d{2}$", "", v)  # strip "+0100" style offsets

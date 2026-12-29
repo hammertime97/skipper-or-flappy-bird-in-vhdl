@@ -139,6 +139,14 @@ def _fmt_date(iso: str) -> str:
     return f"{d:%a} {d.day} {d:%b}"
 
 
+def rate_words(per_week: float) -> str:
+    """"3 a week", "2 a month": slow sellers read better per month."""
+    if per_week >= 1.5:
+        return f"{int(per_week + 0.5)} a week"
+    month = int(per_week * 4.3 + 0.5)
+    return f"{month} a month" if month >= 1 else "one now and then"
+
+
 def smart_plan(forecast: dict, dashboard: dict, focus: dict, bundle_data: dict, currency: str, today: str = "") -> dict:
     """A prioritised to-do list built from the numbers alone. `today` is an ISO date, so due dates read "today"."""
     m = lambda v: money(v, currency)  # noqa: E731
@@ -153,15 +161,20 @@ def smart_plan(forecast: dict, dashboard: dict, focus: dict, bundle_data: dict, 
     for it in items:
         p, fc, plan = it["product"], it["forecast"], it["stock_plan"]
         star = " It's one of your top earners." if p["id"] in a_group else ""
-        if plan["status"] == "out_of_stock":
+        if p.get("fulfilment") == "dropship" and plan["status"] in ("out_of_stock", "reorder_now"):
+            left = ("They have none left" if plan["status"] == "out_of_stock"
+                    else f"They could run out in about {plan['stockout_in_days']} days")
+            add("high", "dropship_check", f"Ask your supplier for more {p['name']}",
+                f"{left}, and customers buy about {rate_words(fc['next_week'])}. Line up a backup supplier.{star}", p["sku"])
+        elif plan["status"] == "out_of_stock":
             add("high", "restock_urgent", f"Restock {p['name']} today: order {plan['reorder_qty']} units",
-                f"Sold out while customers still buy about {fc['next_week']:.0f} a week.{star}", p["sku"])
+                f"Sold out while customers still buy about {rate_words(fc['next_week'])}.{star}", p["sku"])
         elif plan["status"] == "reorder_now":
             add("high", "reorder", f"Order {plan['reorder_qty']} × {p['name']} {when(plan['order_by'])}",
                 f"{plan['reason']}{star}", p["sku"])
     for it in items:
         p, plan = it["product"], it["stock_plan"]
-        if plan["status"] == "low" and plan["order_by"]:
+        if plan["status"] == "low" and plan["order_by"] and p.get("fulfilment") != "dropship":
             add("medium", "reorder", f"Plan an order of {plan['reorder_qty']} × {p['name']} {when(plan['order_by'])}",
                 plan["reason"], p["sku"])
 
@@ -215,7 +228,7 @@ def smart_plan(forecast: dict, dashboard: dict, focus: dict, bundle_data: dict, 
     for it in items:
         p, plan = it["product"], it["stock_plan"]
         if plan["status"] == "overstock":
-            add("low", "reorder", f"Pause reordering {p['name']}", plan["reason"], p["sku"])
+            add("low", "pause", f"Pause reordering {p['name']}", plan["reason"], p["sku"])
 
     k7 = dashboard["kpis"]["7d"]
     st = forecast["store"]

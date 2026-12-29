@@ -12,6 +12,8 @@ const { Facts } = await import(`${LOCAL}brain/facts.ts`);
 const { ask } = await import(`${LOCAL}brain/ask.ts`);
 const { findLeaks } = await import(`${LOCAL}brain/leaks.ts`);
 const { findAlerts } = await import(`${LOCAL}brain/alerts.ts`);
+const { closeOrder, moneyReport, placeOrder, receiveByHand, setMonthCosts } = await import(`${LOCAL}ledger.ts`);
+const { parseNum } = await import(fileURLToPath(new URL('../../src/lib/format.ts', import.meta.url)));
 
 const DAY = 86_400_000;
 const NOW = Date.parse('2026-11-11T15:00:00Z');
@@ -50,6 +52,7 @@ function facts(store: any, pro: boolean) {
 // ------------------------------------------------------------------ 1. understanding (the 554-product store)
 const big = facts(loadStore('bigstore'), true);
 const named = big.products.find((p: { name: string }) => p.name.includes('Yoga Mat – 10mm, Teal'))!.name;
+const has = (re: RegExp) => (a: any) => (re.test(a.text) ? null : `should say ${re}`);
 const UNDERSTANDS: [string, string, ((a: any) => string | null)?][] = [
   ['hi', 'greet'],
   ['What can you do?', 'help'],
@@ -77,7 +80,44 @@ const UNDERSTANDS: [string, string, ((a: any) => string | null)?][] = [
   ['how many yoga mtas did i sell', 'metric', (a) => (a.ctx.target ? null : 'typo still finds yoga mats')],
   ['revenue from the kitchen category last 3 months', 'metric', (a) => (a.ctx.target?.kind === 'category' ? null : 'kitchen category')],
   ['how much did I sell on ebay last week', 'metric', (a) => (a.ctx.channel === 'ebay' ? null : 'eBay channel')],
+  ['what is on the way', 'incoming', has(/1 order on the way[^]*Yongkang HomeWare/)],
+  ['how much did I spend on ads last month', 'net', has(/\$900 on ads in October/)],
+  ['net profit last month', 'net', has(/In October[^]*Ads -\$900/)],
+  ['am i making money', 'metric', (a) => (a.ctx.target ? '“making” is not “baking”' : has(/profit after fees/)(a))],
+  ['how do i make more money', 'improve', has(/^1\. [^]*\n2\. /m)],
+  ['should I run ads', 'ads_max', has(/break even at a ROAS/)],
+  ['how much can I spend on ads for the teal yoga mat', 'ads_max', (a) => (a.ctx.target?.ids.length === 2 ? null : 'both teal mats')],
+  ['is my business growing', 'growth', has(/30 days before/)],
+  ['did I sell more than last year', 'growth', has(/can’t compare with last year yet/)],
+  ['which products are growing', 'growing', has(/clearly growing/)],
+  ['which products are dying', 'fading', has(/clearly falling/)],
+  ['am I ready for christmas', 'event', has(/Christmas is in 44 days/)],
+  ['black friday', 'event', has(/16 days/)],
+  ['which supplier is the slowest', 'supplier_speed', has(/slowest first/)],
+  ['most expensive product', 'priciest', has(/Backpack[^\n]*\$47\.99/)],
+  ['how many products do i have', 'count', has(/554 products/)],
+  ['how many yoga mats do i have left', 'have', has(/left across the 10 Yoga Mat/)],
+  ['products with less than 5 in stock', 'have', has(/fewer than 5 left/)],
+  ['products under 10% margin', 'margin_list', has(/less than 10%/)],
+  ['best month', 'months', has(/Best month: /)],
+  ['price of teal yoga mat', 'fact', has(/sells for \$28\.99/)],
+  ['how accurate are your forecasts', 'accuracy', has(/%/)],
+  ['what does overstock mean', 'define', has(/12 weeks/)],
+  ['what sold yesterday', 'metric', has(/Sold most/)],
+  ['sales on 5 november', 'metric', has(/on Nov 5/)],
+  ['sales on monday', 'metric', has(/on Nov 9/)],
+  ['sales last weekend', 'metric', has(/last weekend/)],
+  ['sales between october 1 and october 15', 'metric', has(/from Oct 1 to Oct 15/)],
+  ['last 14 days', 'metric', has(/last 14 days/)],
+  ['may sales', 'metric', has(/in May/)],
+  ['how is ebay doing', 'metric', has(/on eBay/)],
 ];
+// An order on its way and last month's own costs, for the questions about them.
+{
+  const need = big.F.items.filter((i: any) => i.stock_plan?.reorder_qty > 0).slice(0, 3);
+  placeOrder(big.store, 'Yongkang HomeWare', need.map((i: any) => ({ id: i.product.id, qty: i.stock_plan.reorder_qty })), NOW);
+  big.store.costs = { '2026-10': { ads: 900, shipping: 200, other: 50 } };
+}
 let ctx = null;
 for (const [q, intent, check] of UNDERSTANDS) {
   const a = ask(q, big, ctx, TOOLS);
@@ -131,6 +171,43 @@ for (const key of ['ebay', 'amazon', 'shopify', 'etsy', 'tiktok', 'spreadsheet',
     }
   }
 }
+
+// ------------------------------------------------------------------ 4. orders, stock that updates itself, money report, typed numbers
+const same = (what: string, got: unknown, want: unknown) => {
+  if (JSON.stringify(got) !== JSON.stringify(want)) fail(`${what}: got ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`);
+};
+{
+  const s = E.newStore();
+  const mug = E.addProduct(s, { sku: 'MUG', name: 'Mug', sell_price: 20, cost_price: 5, stock_qty: 10, stock_known: true, lead_time_days: 14, counted_at: NOW - 5 * DAY });
+  const cap = E.addProduct(s, { sku: 'CAP', name: 'Cap', sell_price: 15, cost_price: 4, stock_qty: 0, stock_known: false });
+  same('an order with nothing in it', placeOrder(s, 'Acme', [{ id: mug.id, qty: 0 }], NOW), null);
+  const o = placeOrder(s, 'Acme', [{ id: mug.id, qty: 30 }, { id: cap.id, qty: 5 }], NOW)!;
+  same('order placed', [mug.stock_qty, mug.incoming_qty, cap.incoming_qty, o.due_at], [10, 30, 5, NOW + 14 * DAY]);
+  receiveByHand(s, cap.id, 5, NOW);
+  same('received by hand leaves the order', o.items.length, 1);
+  cap.incoming_qty = 0;
+  same('arrived', [closeOrder(s, o.id, 'arrived', NOW), mug.stock_qty, mug.incoming_qty], [true, 40, 0]);
+  same('cannot arrive twice', [closeOrder(s, o.id, 'arrived', NOW), mug.stock_qty], [false, 40]);
+  const o2 = placeOrder(s, 'Acme', [{ id: mug.id, qty: 7 }], NOW)!;
+  closeOrder(s, o2.id, 'cancelled', NOW);
+  same('cancelled', [mug.stock_qty, mug.incoming_qty], [40, 0]);
+
+  // Sales after the count come off the stock; older ones are already in it; importing twice changes nothing.
+  const day = (n: number) => new Date(NOW - n * DAY).toISOString().slice(0, 10);
+  const rows = [['Order ID', 'Date', 'Product', 'SKU', 'Quantity', 'Price'], ['1', day(1), 'Mug', 'MUG', '3', '20'], ['2', day(20), 'Mug', 'MUG', '4', '20']];
+  const imp = () => { const a = E.analyse(rows as any); return E.applyImport(s, [{ a, x: E.extract(rows as any, a) }], NOW); };
+  imp();
+  same('stock after an import', mug.stock_qty, 37);
+  same('importing the same file twice', [imp().sales_added, mug.stock_qty], [0, 37]);
+
+  setMonthCosts(s, '2026-11', { ads: 10, shipping: -4, other: 0 });
+  const r = moneyReport(s, NOW).find((x: any) => x.month === '2026-11')!;
+  same('month: sales, products, own costs', [r.revenue, r.product_cost, r.ads, r.shipping], [60, 15, 10, 0]);
+  same('month: what is left', Math.round((r.revenue - r.fees - 15 - 10 - r.net) * 100), 0);
+  setMonthCosts(s, '2026-11', { ads: 0, shipping: 0, other: 0 });
+  same('costs cleared', s.costs, {});
+}
+for (const [typed, want] of [['12.99', 12.99], ['12,99', 12.99], ['1,234.50', 1234.5], ['1.234,50', 1234.5], ['1,234', 1234], ['$ 5', 5], ['0,5', 0.5], ['', null], ['abc', null]] as [string, number | null][]) same(`typing "${typed}"`, parseNum(typed), want);
 
 console.log(failures ? `\n${failures} problem(s)` : 'brain check: all good');
 process.exit(failures ? 1 : 0);

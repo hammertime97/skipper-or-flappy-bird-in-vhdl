@@ -202,12 +202,8 @@
     if (/^\d{5}(\.\d+)?$/.test(v) && +v >= 30000 && +v <= 80000) return Date.UTC(1899, 11, 30) + Math.round(+v * DAY);
     let m = v.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T ](\d{1,2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?)?\s*(Z|[+-]\d{2}:?\d{2})?$/);
     if (m) {
-      let t = Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
-      if (m[7] && m[7] !== 'Z') {
-        const sign = m[7][0] === '-' ? -1 : 1, hh = +m[7].slice(1, 3), mm = +m[7].slice(-2);
-        t -= sign * (hh * 60 + mm) * 60000;
-      }
-      return t;
+      // The clock time as the platform shows it (an offset is dropped), so days add up like in the seller's own dashboard.
+      return Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
     }
     m = v.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?)?$/i);
     if (m) {
@@ -377,8 +373,9 @@
     return p;
   }
 
-  /** sheets: [{a, x}] already extracted. Mirrors services_import.confirm_job. */
-  function applyImport(store, sheets) {
+  /** sheets: [{a, x}] already extracted. Mirrors services_import.confirm_job.
+   *  On the phone it also keeps stock up to date: sales made after a product's last stock count come off its stock. */
+  function applyImport(store, sheets, now = Date.now()) {
     const created = [], updated = new Set();
     // Look products up by SKU, then by name, through indexes (same rule as findProduct, but fast for big stores).
     const bySku = new Map(), byName = new Map();
@@ -390,13 +387,13 @@
     store.products.forEach(remember);
     const find = (key, name) => bySku.get(String(key).toUpperCase()) || (name ? byName.get(norm(name)) : undefined);
     const add = (fields) => { const p = addProduct(store, fields); remember(p); return p; };
-    let added = 0, dupes = 0, cancelled = 0, units = 0;
+    let added = 0, dupes = 0, cancelled = 0, units = 0, taken = 0;
     for (const { a, x } of sheets.filter((s) => s.a.kind === 'stock')) {
       for (const rec of x.stock) {
         let p = find(rec.key, rec.name);
         if (!p) { p = add({ sku: rec.sku || rec.key, name: rec.name, stock_qty: rec.stock || 0, stock_known: rec.stock !== null, source: a.platform }); created.push(p); }
         else updated.add(p.id);
-        if (rec.stock !== null) { p.stock_qty = rec.stock; p.stock_known = true; }
+        if (rec.stock !== null) { p.stock_qty = rec.stock; p.stock_known = true; p.counted_at = now; }
         if (rec.price !== null) p.sell_price = rec.price;
         if (rec.cost !== null) p.cost_price = rec.cost;
         if (rec.category) p.category = rec.category;
@@ -420,6 +417,10 @@
         store.sales.push({ pid: p.id, qty: o.quantity, price: o.unit_price !== null ? o.unit_price : p.sell_price, when: o.when, channel: o.channel, order: o.order_ref });
         store.keys.add(o.import_key);
         added++; units += o.quantity;
+        if (p.stock_known && p.fulfilment !== 'dropship' && p.counted_at && o.when > p.counted_at) {
+          const take = Math.min(o.quantity, Math.max(0, p.stock_qty));
+          p.stock_qty -= take; taken += take;
+        }
       }
     }
     const active = store.products.filter((p) => p.stage === 'active');
@@ -428,6 +429,7 @@
     if (dupes) lines.push(`Skipped ${plural(dupes, 'sale')} you had already uploaded.`);
     if (created.length) lines.push(`Created ${plural(created.length, 'new product')}.`);
     if (updated.size) lines.push(`Updated ${plural(updated.size, 'product')}.`);
+    if (taken) lines.push(`Took ${plural(taken, 'sold item')} off your stock counts.`);
     if (cancelled) lines.push(`Left out ${plural(cancelled, 'cancelled or refunded order')}.`);
     return {
       sales_added: added, duplicates_skipped: dupes, products_created: created.length, products_updated: updated.size,
@@ -609,6 +611,11 @@
     else if (days !== null && days <= lead + 14) { status = 'low'; reason = `About ${days} days of stock left.`; }
     else if (cover !== null && cover > 12) { status = 'overstock'; reason = `${Math.round(cover)} weeks of stock at the current sales rate.`; reorder = 0; }
     else { status = 'healthy'; reason = 'Stock covers expected sales.'; reorder = 0; }
+    // An order already placed covers (nearly all of) the need: nothing to do but wait for it.
+    if ((status === 'out_of_stock' || status === 'reorder_now' || status === 'low') && incoming > 0 && stock + incoming >= 0.75 * target) {
+      reason = stock <= 0 ? `Sold out, but ${incoming} are on the way.` : `${incoming} on the way. What you have lasts about ${days} days.`;
+      status = 'on_the_way'; reorder = 0;
+    }
     if (fulfilment === 'dropship') { notes.push("Dropship item: the stock figure is your supplier's. Check they can cover this amount."); if (status === 'reorder_now' || status === 'out_of_stock') notes.push("Line up a backup supplier so your listing doesn't go out of stock."); }
     if (incoming && reorder) notes.push(`The ${incoming} units already on order are taken off the suggested order.`);
     const date = days !== null ? new Date(today + days * DAY).toISOString().slice(0, 10) : null;
@@ -767,13 +774,14 @@
       const plan = planStock(fc, p.stock_qty, p.incoming_qty, p.lead_time_days, now, 2, p.fulfilment, p.stock_known);
       const feeUnit = st[p.id].fee_per_unit ?? p.sell_price * feeRate, unitProfit = p.sell_price - p.cost_price - feeUnit;
       for (let k = 0; k < horizon; k++) { units[k] += fc.weeks[k]; rev[k] += fc.weeks[k] * p.sell_price; prof[k] += fc.weeks[k] * unitProfit; }
-      if (plan.status === 'out_of_stock' || plan.status === 'reorder_now') now$ += plan.reorder_qty * p.cost_price;
+      if (p.fulfilment === 'dropship') { /* the supplier holds the stock: nothing to pay up front */ }
+      else if (plan.status === 'out_of_stock' || plan.status === 'reorder_now') now$ += plan.reorder_qty * p.cost_price;
       else if (plan.status === 'low') soon$ += plan.reorder_qty * p.cost_price;
       items.push({ product: p, stats: st[p.id], locked: false, forecast: fc, stock_plan: plan, next_week_revenue: fc.next_week * p.sell_price, next_week_profit: fc.next_week * unitProfit });
     }
     const first = histTotal.findIndex((v) => v > 0), storeHist = first < 0 ? [] : histTotal.slice(first);
     const sfc = storeHist.length ? cachedForecast(storeHist, horizon, cache) : null;
-    const rankS = { out_of_stock: 0, reorder_now: 1, low: 2, stock_unknown: 3, dead_stock: 4, overstock: 5, healthy: 6, no_demand: 7 };
+    const rankS = { out_of_stock: 0, reorder_now: 1, low: 2, stock_unknown: 3, on_the_way: 4, dead_stock: 5, overstock: 6, healthy: 7, no_demand: 8 };
     items.sort((a, b) => (a.locked - b.locked) || ((rankS[a.stock_plan?.status] ?? 9) - (rankS[b.stock_plan?.status] ?? 9)) || ((b.next_week_revenue || 0) - (a.next_week_revenue || 0)));
     return {
       store: { weekly_revenue_history: storeHist, next_weeks_units: units, next_weeks_revenue: rev, next_weeks_profit: prof, revenue_band: sfc ? { lower: sfc.lower, upper: sfc.upper } : null, trend: sfc ? sfc.trend : 'no_sales', accuracy: sfc ? sfc.accuracy : null, restock_budget: { now: now$, next_two_weeks: soon$ } },
@@ -847,18 +855,27 @@
   const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const fmtDate = (iso) => { const d = new Date(iso + 'T00:00:00Z'); return `${WD[d.getUTCDay()]} ${d.getUTCDate()} ${MO[d.getUTCMonth()]}`; };
 
+  /** "3 a week", "2 a month": slow sellers read better per month. */
+  function rateWords(perWeek) {
+    if (perWeek >= 1.5) return `${Math.round(perWeek)} a week`;
+    const month = Math.round(perWeek * 4.3);
+    return month >= 1 ? `${month} a month` : 'one now and then';
+  }
+
   /** This week's prioritised to-do list from the numbers alone. */
-  function smartPlan(forecast, dash, focus, bundleData, currency, today = '') {
+  function smartPlan(forecast, dash, focus, bundleData, currency, today = '', maxActions = 10) {
     const when = (iso) => (today && iso <= today ? 'today' : `by ${fmtDate(iso)}`);
     const m = (v) => money(v, currency), items = forecast.items.filter((it) => !it.locked), actions = [];
     const add = (priority, kind, title, detail, sku = '') => actions.push({ priority, kind, title, detail, sku });
     const aGroup = new Set(focus.items.filter((r) => r.group === 'A').map((r) => r.id));
     for (const it of items) {
       const p = it.product, fc = it.forecast, plan = it.stock_plan, star = aGroup.has(p.id) ? " It's one of your top earners." : '';
-      if (plan.status === 'out_of_stock') add('high', 'restock_urgent', `Restock ${p.name} today: order ${plan.reorder_qty} units`, `Sold out while customers still buy about ${Math.round(fc.next_week)} a week.${star}`, p.sku);
+      if (p.fulfilment === 'dropship' && (plan.status === 'out_of_stock' || plan.status === 'reorder_now')) {
+        add('high', 'dropship_check', `Ask your supplier for more ${p.name}`, `${plan.status === 'out_of_stock' ? 'They have none left' : `They could run out in about ${plan.stockout_in_days} days`}, and customers buy about ${rateWords(fc.next_week)}. Line up a backup supplier.${star}`, p.sku);
+      } else if (plan.status === 'out_of_stock') add('high', 'restock_urgent', `Restock ${p.name} today: order ${plan.reorder_qty} units`, `Sold out while customers still buy about ${rateWords(fc.next_week)}.${star}`, p.sku);
       else if (plan.status === 'reorder_now') add('high', 'reorder', `Order ${plan.reorder_qty} × ${p.name} ${when(plan.order_by)}`, `${plan.reason}${star}`, p.sku);
     }
-    for (const it of items) { const p = it.product, plan = it.stock_plan; if (plan.status === 'low' && plan.order_by) add('medium', 'reorder', `Plan an order of ${plan.reorder_qty} × ${p.name} ${when(plan.order_by)}`, plan.reason, p.sku); }
+    for (const it of items) { const p = it.product, plan = it.stock_plan; if (plan.status === 'low' && plan.order_by && p.fulfilment !== 'dropship') add('medium', 'reorder', `Plan an order of ${plan.reorder_qty} × ${p.name} ${when(plan.order_by)}`, plan.reason, p.sku); }
     const unknown = items.filter((it) => it.stock_plan.status === 'stock_unknown');
     if (unknown.length) add('medium', 'setup', `Add stock counts for ${plural(unknown.length, 'product')}`, "Without them we can't tell you when to reorder. It takes a minute on the Stock & costs screen.");
     if (dash.inventory.cost_missing) add('medium', 'setup', `Add your cost per item for ${plural(dash.inventory.cost_missing, 'product')}`, 'Profit and the restock budget need what you pay per item.');
@@ -879,7 +896,7 @@
       const floor = p.cost_price > 0 && feeRate < 1 ? p.cost_price / (1 - feeRate) : 0;
       add('low', 'clear_stock', `Clear ${p.name}: ${m(p.stock_qty * p.cost_price)} tied up`, `${p.stock_qty} in stock and no sales in 30 days. ${partner ? `Bundle it with ${partner}` : 'Try a bundle'}, or a 15–20% discount.${floor ? ` Don't go below ${m(floor)}: under that, each sale loses money.` : ''}`, p.sku);
     }
-    for (const it of items) if (it.stock_plan.status === 'overstock') add('low', 'reorder', `Pause reordering ${it.product.name}`, it.stock_plan.reason, it.product.sku);
+    for (const it of items) if (it.stock_plan.status === 'overstock') add('low', 'pause', `Pause reordering ${it.product.name}`, it.stock_plan.reason, it.product.sku);
     const k7 = dash.kpis['7d'], st = forecast.store, change = k7.change.revenue;
     const trendWord = change == null ? '' : `, ${change >= 0 ? 'up' : 'down'} ${Math.round(Math.abs(change) * 100)}% on the week before`;
     const firstHigh = actions.find((a) => a.priority === 'high'), budget = st.restock_budget.now;
@@ -887,7 +904,7 @@
       headline: firstHigh ? firstHigh.title : 'Nothing urgent this week. Use the time to grow your best sellers.',
       summary: `Last 7 days: ${m(k7.revenue)} revenue and ${m(k7.profit)} profit after fees${trendWord}. ${focus.summary}`,
       next_week_outlook: `Expect about ${Math.round(st.next_weeks_units[0])} units, ${m(st.next_weeks_revenue[0])} revenue and ${m(st.next_weeks_profit[0])} profit next week.` + (budget > 0 ? ` Orders to place now cost about ${m(budget)}.` : ''),
-      actions: actions.slice(0, 10), made_by: 'numbers',
+      actions: actions.slice(0, maxActions), made_by: 'numbers',
     };
   }
 

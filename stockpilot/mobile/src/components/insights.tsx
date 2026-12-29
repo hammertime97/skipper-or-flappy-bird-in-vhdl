@@ -4,40 +4,21 @@ import { View } from 'react-native';
 import { Badge, Card, Row, Section, T } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { money } from '@/lib/format';
-import type { BriefAction, Insights, SmartPlan } from '@/lib/types';
-
-const PRIORITY_TONE = { high: 'critical', medium: 'warning', low: 'neutral' } as const;
+import { count, money } from '@/lib/format';
+import type { BriefAction, Insights } from '@/lib/types';
 
 /** One to-do from a weekly plan, coloured by priority. */
 export function ActionCard({ a }: { a: BriefAction }) {
   const c = useTheme();
-  const open = a.kind === 'setup' ? () => router.push({ pathname: '/stock-counts', params: { tab: /cost/.test(a.title) ? 'cost' : 'stock' } }) : undefined;
+  const open =
+    a.kind === 'setup' ? () => router.push({ pathname: '/stock-counts', params: { tab: /cost/.test(a.title) ? 'cost' : 'stock' } })
+    : a.product_id ? () => router.push(`/product/${a.product_id}`) : undefined;
   return (
     <Card
       onPress={open}
       style={{ gap: 4, borderLeftWidth: 4, borderLeftColor: a.priority === 'high' ? c.critical : a.priority === 'medium' ? c.warning : c.border }}>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <Badge text={`${a.priority} priority`} tone={PRIORITY_TONE[a.priority]} />
-        {a.sku ? <T kind="muted">{a.sku}</T> : null}
-      </Row>
       <T style={{ fontWeight: '700' }}>{a.title}</T>
       <T kind="secondary">{a.detail}</T>
-    </Card>
-  );
-}
-
-/** Home-screen teaser for this week's plan. */
-export function PlanCard({ plan }: { plan: SmartPlan }) {
-  const urgent = plan.actions.filter((a) => a.priority === 'high').length;
-  const n = plan.actions.length;
-  return (
-    <Card style={{ gap: 4 }} onPress={() => router.push('/ai/weekly-plan')}>
-      <T kind="label">This week&apos;s plan</T>
-      <T style={{ fontWeight: '700' }}>{plan.headline}</T>
-      <T kind="secondary">
-        {n ? `${n} thing${n > 1 ? 's' : ''} on your list${urgent ? ` · ${urgent} urgent` : ''}` : 'Nothing to do right now'} →
-      </T>
     </Card>
   );
 }
@@ -74,7 +55,7 @@ export function InsightSections({ data, cur }: { data: Insights; cur: string }) 
           ) : null}
           {data.focus.missing_cost ? (
             <T kind="muted">
-              {data.focus.missing_cost} selling products have no cost yet, so their profit looks higher than it is.
+              {count(data.focus.missing_cost, 'product')} without a cost price: profit there looks higher than it is.
             </T>
           ) : null}
         </Card>
@@ -88,7 +69,7 @@ export function InsightSections({ data, cur }: { data: Insights; cur: string }) 
                   {p.a.name} + {p.b.name}
                 </T>
                 <T kind="secondary">
-                  In {p.orders_together} orders, {p.lift}× more often than chance. Offer a bundle, or show one on the other&apos;s page.
+                  In {p.orders_together} orders together. Offer them as a bundle.
                 </T>
               </View>
             ))

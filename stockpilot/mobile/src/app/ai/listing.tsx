@@ -31,6 +31,7 @@ export default function ListingWriter() {
   const aiAvailable = SERVER_ENABLED && !local;
   const [l, setListing] = useState<(Omit<ListingDraft, 'titleLimit'> & { titleLimit?: ListingDraft['titleLimit'] }) | null>(null);
   const [polished, setPolished] = useState(false);
+  const [copied, setCopied] = useState(false);
   const { run, running, error } = useAiRun(api.listing);
 
   // Opened from a product page: start from that product's name.
@@ -61,7 +62,8 @@ export default function ListingWriter() {
       <Card style={{ gap: Spacing.md }}>
         <Input label="Product name" value={name} onChangeText={setName} placeholder="e.g. Self-cleaning slicker brush" />
         <Input
-          label="Details, one per line (materials, sizes, what's in the box, who it's for)"
+          label="Details, one per line"
+          placeholder={'Material, sizes, what’s in the box, who it’s for'}
           value={details}
           onChangeText={setDetails}
           multiline
@@ -114,7 +116,15 @@ export default function ListingWriter() {
             </Section>
           ) : null}
           <Row>
-            <Button title="Copy all" onPress={() => Clipboard.setStringAsync(fullText)} style={{ flex: 1 }} />
+            <Button
+              title={copied ? 'Copied ✓' : 'Copy all'}
+              onPress={async () => {
+                await Clipboard.setStringAsync(fullText);
+                setCopied(true);
+                setTimeout(() => setCopied(false), 2000);
+              }}
+              style={{ flex: 1 }}
+            />
           </Row>
           {aiAvailable && !polished ? (
             <Card style={{ gap: Spacing.sm }}>

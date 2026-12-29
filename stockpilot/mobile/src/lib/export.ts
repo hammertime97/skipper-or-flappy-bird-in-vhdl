@@ -1,7 +1,9 @@
-/** Pro: export a table as a spreadsheet file (CSV opens in Excel, Google Sheets and Numbers) and share it. */
+/** Export a table as a spreadsheet file (CSV opens in Excel, Google Sheets and Numbers) and share it. */
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
+
+import { today } from './format';
 
 type Cell = string | number | null | undefined;
 
@@ -17,25 +19,28 @@ export function toCsv(rows: Cell[][]): string {
   return rows.map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n';
 }
 
-/** Writes the file and opens the share sheet (save to Files or Drive, email, WhatsApp…). */
-export async function shareSpreadsheet(filename: string, rows: Cell[][]): Promise<void> {
-  const csv = '﻿' + toCsv(rows); // the byte-order mark makes Excel read accents and currency signs correctly
+/** Writes a file and opens the share sheet (save to Files or Drive, email, WhatsApp…). In a browser it downloads. */
+export async function shareFile(filename: string, content: string, mimeType: string, uti: string): Promise<void> {
   if (Platform.OS === 'web') {
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    const url = URL.createObjectURL(new Blob([content], { type: mimeType }));
     const a = document.createElement('a');
     a.href = url;
     a.download = filename;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
     return;
   }
   const file = new File(Paths.cache, filename);
   if (file.exists) file.delete();
   file.create();
-  await file.write(csv);
+  await file.write(content);
   if (!(await Sharing.isAvailableAsync())) throw new Error('Sharing files is not available on this phone.');
-  await Sharing.shareAsync(file.uri, { mimeType: 'text/csv', dialogTitle: filename, UTI: 'public.comma-separated-values-text' });
+  await Sharing.shareAsync(file.uri, { mimeType, dialogTitle: filename, UTI: uti });
 }
 
+/** The byte-order mark at the start makes Excel read accents and currency signs correctly. */
+export const shareSpreadsheet = (filename: string, rows: Cell[][]) =>
+  shareFile(filename, '\uFEFF' + toCsv(rows), 'text/csv', 'public.comma-separated-values-text');
+
 /** A file name like "stockpilot-orders-2026-11-02.csv". */
-export const datedName = (what: string) => `stockpilot-${what}-${new Date().toISOString().slice(0, 10)}.csv`;
+export const datedName = (what: string, ext = 'csv') => `stockpilot-${what}-${today()}.${ext}`;

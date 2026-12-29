@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Linking, View } from 'react-native';
 
 import { KV, Sources, Working } from '@/components/ai-bits';
-import { Badge, Bullets, Button, Card, Chips, ErrorBox, Input, Row, Screen, Section, T } from '@/components/ui';
+import { Badge, Bullets, Button, Card, Chips, ErrorBox, Input, More, Row, Screen, Section, T } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useAiRun } from '@/hooks/use-ai';
 import { useApi } from '@/hooks/use-api';
@@ -64,10 +64,7 @@ export default function TrendsScreen() {
     <Screen refreshing={latest.refreshing} onRefresh={() => Promise.all([latest.refresh(), ideas.refresh(), lib.refresh()])}>
       <View style={{ gap: 4 }}>
         <T kind="title">Trending now</T>
-        <T kind="secondary">
-          What&apos;s selling in each niche right now, from TikTok Shop and Amazon sales trackers and seller reports. Tap “Add
-          to my store” to save a product to your ideas.
-        </T>
+        <T kind="secondary">Products selling well right now, by niche.</T>
       </View>
 
       {lib.error ? <ErrorBox error={lib.error} onRetry={lib.refresh} /> : null}
@@ -110,7 +107,7 @@ export default function TrendsScreen() {
 
       </>
       ) : (
-        <T kind="muted">The trends list updates by itself every few weeks; open this tab with internet to get the latest.</T>
+        <T kind="muted">The list updates by itself when you’re online.</T>
       )}
       {running ? <Working text="Searching TikTok Shop, Amazon, Google Trends and competitor stores…" /> : null}
       {error ? <ErrorBox error={error} onRetry={scan} /> : null}
@@ -204,9 +201,7 @@ function Library({ lib, have, onAdd }: { lib: TrendLibrary; have: (name: string)
       />
       <Card style={{ gap: Spacing.xs }}>
         <T>{niche.summary}</T>
-        <T kind="muted">
-          Researched {researched}. Sales figures come from third-party trackers, which estimate: treat them as signals to check, not guarantees.
-        </T>
+        <T kind="muted">Researched {researched}. Sales figures are trackers’ estimates, not guarantees.</T>
       </Card>
       {niche.items.map((it) => (
         <Card key={it.name} style={{ gap: Spacing.sm }}>
@@ -217,11 +212,15 @@ function Library({ lib, have, onAdd }: { lib: TrendLibrary; have: (name: string)
             {it.price_hint ? <Badge text={it.price_hint} /> : null}
           </Row>
           <T>{it.why}</T>
-          <KV k="What the data shows" v={it.signal} />
-          <KV k="Search suppliers for" v={it.supplier_search} />
-          <T kind="muted" style={{ textDecorationLine: 'underline' }} onPress={() => Linking.openURL(it.source)}>
-            Source: {host(it.source)} ↗
-          </T>
+          <More label="The data, and what to search for">
+            <View style={{ gap: Spacing.sm }}>
+              <KV k="What the data shows" v={it.signal} />
+              <KV k="Search suppliers for" v={it.supplier_search} />
+              <T kind="muted" style={{ textDecorationLine: 'underline' }} onPress={() => Linking.openURL(it.source)}>
+                Source: {host(it.source)} ↗
+              </T>
+            </View>
+          </More>
           <Row>
             <Button title={have(it.name) ? 'In your ideas ✓' : 'Add to my store'} onPress={() => onAdd(it)} disabled={have(it.name)} style={{ flex: 1 }} />
             <Button
@@ -235,14 +234,18 @@ function Library({ lib, have, onAdd }: { lib: TrendLibrary; have: (name: string)
       <Section title={lib.holiday.name}>
         <Card style={{ gap: Spacing.sm }}>
           <T>{lib.holiday.summary}</T>
-          {lib.holiday.points.map((p) => (
-            <T key={p.text} kind="secondary">
-              • {p.text}{' '}
-              <T kind="muted" style={{ textDecorationLine: 'underline' }} onPress={() => Linking.openURL(p.source)}>
-                {host(p.source)} ↗
-              </T>
-            </T>
-          ))}
+          <More label="What the numbers say">
+            <View style={{ gap: Spacing.sm }}>
+              {lib.holiday.points.map((p) => (
+                <T key={p.text} kind="secondary">
+                  • {p.text}{' '}
+                  <T kind="muted" style={{ textDecorationLine: 'underline' }} onPress={() => Linking.openURL(p.source)}>
+                    {host(p.source)} ↗
+                  </T>
+                </T>
+              ))}
+            </View>
+          </More>
         </Card>
       </Section>
     </>
@@ -262,7 +265,7 @@ function IdeaList({ ideas, cur, onChange }: { ideas: Product[]; cur: string; onC
   };
   return (
     <Section title={`Your ideas (${ideas.length})`}>
-      <T kind="muted">Products you saved. When you list one, tap Start selling and it moves into your stock.</T>
+      <T kind="muted">Tap Start selling when you list one, and it moves into your stock.</T>
       {ideas.map((p) => (
         <Card key={p.id} style={{ gap: Spacing.xs }}>
           <T style={{ fontWeight: '700' }}>{p.name}</T>

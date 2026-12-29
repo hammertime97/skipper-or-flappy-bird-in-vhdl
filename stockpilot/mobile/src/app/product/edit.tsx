@@ -1,10 +1,12 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
-import { Button, Card, Chips, ErrorBox, Input, Loading, Row, Screen, T } from '@/components/ui';
+import { Button, Card, Chips, ErrorBox, Input, Loading, More, Row, Screen, T } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { api } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+import { parseNum } from '@/lib/format';
 import type { Fulfilment } from '@/lib/types';
 
 const EMPTY = {
@@ -13,8 +15,8 @@ const EMPTY = {
   category: '',
   cost_price: '',
   sell_price: '',
-  stock_qty: '0',
-  incoming_qty: '0',
+  stock_qty: '',
+  incoming_qty: '',
   lead_time_days: '7',
   supplier: '',
   fulfilment: 'own_stock' as Fulfilment,
@@ -23,6 +25,7 @@ const EMPTY = {
 export default function EditProduct() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const editing = id !== undefined;
+  const { local } = useAuth();
   const [form, setForm] = useState(EMPTY);
   const [loading, setLoading] = useState(editing);
   const [saving, setSaving] = useState(false);
@@ -37,9 +40,9 @@ export default function EditProduct() {
           sku: p.sku,
           name: p.name,
           category: p.category,
-          cost_price: String(p.cost_price),
+          cost_price: p.cost_price ? String(p.cost_price) : '',
           sell_price: String(p.sell_price),
-          stock_qty: String(p.stock_qty),
+          stock_qty: p.stock_known ? String(p.stock_qty) : '',
           incoming_qty: String(p.incoming_qty),
           lead_time_days: String(p.lead_time_days),
           supplier: p.supplier,
@@ -53,28 +56,36 @@ export default function EditProduct() {
   const set = (k: keyof typeof EMPTY) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
 
   const save = async () => {
+    // A price nobody can read must not be saved as 0.
+    const unreadable = ([['What you pay', form.cost_price], ['Selling price', form.sell_price], ['Stock', form.stock_qty], ['Delivery time', form.lead_time_days]] as const).find(([, v]) => v.trim() !== '' && parseNum(v) === null);
+    if (unreadable) {
+      setError(new Error(`${unreadable[0]}: “${unreadable[1]}” isn’t a number.`));
+      return;
+    }
     setSaving(true);
     setError(null);
     const body = {
       sku: form.sku.trim(),
       name: form.name.trim(),
       category: form.category.trim(),
-      cost_price: Number(form.cost_price) || 0,
-      sell_price: Number(form.sell_price) || 0,
-      stock_qty: Math.round(Number(form.stock_qty) || 0),
-      incoming_qty: Math.max(0, Math.round(Number(form.incoming_qty) || 0)),
-      lead_time_days: Math.max(0, Math.round(Number(form.lead_time_days) || 0)),
+      cost_price: Math.max(0, parseNum(form.cost_price) ?? 0),
+      sell_price: Math.max(0, parseNum(form.sell_price) ?? 0),
+      stock_qty: Math.max(0, Math.round(parseNum(form.stock_qty) ?? 0)),
+      incoming_qty: Math.max(0, Math.round(parseNum(form.incoming_qty) ?? 0)),
+      lead_time_days: Math.max(0, Math.round(parseNum(form.lead_time_days) ?? 7)),
       supplier: form.supplier.trim(),
       fulfilment: form.fulfilment,
       image_url: '',
     };
     try {
       if (editing) {
-        const { sku: _sku, ...patch } = body;
-        await api.updateProduct(Number(id), patch);
+        const { sku: _sku, image_url: _image, ...rest } = body;
+        // A product whose stock was never counted stays that way unless a number was typed.
+        const { stock_qty, ...others } = rest;
+        await api.updateProduct(Number(id), form.stock_qty.trim() === '' ? others : { ...others, stock_qty });
         router.back();
       } else {
-        const p = await api.createProduct(body);
+        const p = await api.createProduct({ ...body, stock_known: form.stock_qty.trim() !== '' });
         router.replace(`/product/${p.id}`);
       }
     } catch (e) {
@@ -88,18 +99,9 @@ export default function EditProduct() {
 
   return (
     <Screen edges={[]}>
-      <T kind="title">{editing ? 'Edit product' : 'New product'}</T>
+      <Stack.Screen options={{ title: editing ? 'Edit product' : 'New product' }} />
       <Card style={{ gap: Spacing.md }}>
         <Input label="Name" value={form.name} onChangeText={set('name')} placeholder="No-Pull Dog Harness" />
-        <Input
-          label="SKU"
-          value={form.sku}
-          onChangeText={set('sku')}
-          editable={!editing}
-          autoCapitalize="characters"
-          placeholder="PET-002"
-        />
-        <Input label="Category" value={form.category} onChangeText={set('category')} />
         <View style={{ gap: Spacing.xs }}>
           <T kind="label">How do you fulfil it?</T>
           <Chips
@@ -113,10 +115,10 @@ export default function EditProduct() {
         </View>
         <Row>
           <View style={{ flex: 1 }}>
-            <Input label="Unit cost (incl. shipping)" value={form.cost_price} onChangeText={set('cost_price')} keyboardType="decimal-pad" />
+            <Input label="You pay, with shipping" value={form.cost_price} onChangeText={set('cost_price')} keyboardType="decimal-pad" placeholder="6.50" />
           </View>
           <View style={{ flex: 1 }}>
-            <Input label="Selling price" value={form.sell_price} onChangeText={set('sell_price')} keyboardType="decimal-pad" />
+            <Input label="Selling price" value={form.sell_price} onChangeText={set('sell_price')} keyboardType="decimal-pad" placeholder="24.99" />
           </View>
         </Row>
         <Row>
@@ -129,19 +131,19 @@ export default function EditProduct() {
             />
           </View>
           <View style={{ flex: 1 }}>
-            <Input label="Incoming (ordered)" value={form.incoming_qty} onChangeText={set('incoming_qty')} keyboardType="number-pad" />
+            <Input label="Delivery takes (days)" value={form.lead_time_days} onChangeText={set('lead_time_days')} keyboardType="number-pad" />
           </View>
         </Row>
-        <Row>
-          <View style={{ flex: 1 }}>
-            <Input label="Supplier lead time (days)" value={form.lead_time_days} onChangeText={set('lead_time_days')} keyboardType="number-pad" />
+        <Input label="Supplier" value={form.supplier} onChangeText={set('supplier')} placeholder="Who you order it from" />
+        <More label="SKU, category and more">
+          <View style={{ gap: Spacing.md }}>
+            <Input label={editing ? 'SKU (can’t be changed)' : 'SKU (leave empty and we make one)'} value={form.sku} onChangeText={set('sku')} editable={!editing} autoCapitalize="characters" placeholder="PET-002" />
+            <Input label="Category" value={form.category} onChangeText={set('category')} />
+            <Input label="Already on the way" value={form.incoming_qty} onChangeText={set('incoming_qty')} keyboardType="number-pad" />
           </View>
-          <View style={{ flex: 1 }}>
-            <Input label="Supplier" value={form.supplier} onChangeText={set('supplier')} />
-          </View>
-        </Row>
+        </More>
         {error ? <ErrorBox error={error} /> : null}
-        <Button title={editing ? 'Save changes' : 'Add product'} onPress={save} loading={saving} disabled={!form.name || !form.sku} />
+        <Button title={editing ? 'Save changes' : 'Add product'} onPress={save} loading={saving} disabled={!form.name.trim() || (!local && !form.sku.trim())} />
       </Card>
     </Screen>
   );

@@ -9,7 +9,7 @@ import { useApi } from '@/hooks/use-api';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { money, num, pct } from '@/lib/format';
+import { num, price } from '@/lib/format';
 import type { Product } from '@/lib/types';
 
 type Filter = 'all' | 'low' | 'out' | 'dead' | 'dropship';
@@ -41,30 +41,12 @@ export default function InventoryScreen() {
     const ql = q.trim().toLowerCase();
     return (data ?? []).filter(
       (p) => matches(p, filter) && (!ql || p.name.toLowerCase().includes(ql) || p.sku.toLowerCase().includes(ql) || p.category.toLowerCase().includes(ql)),
-    );
+    ).sort((a, b) => (b.revenue_30d ?? 0) - (a.revenue_30d ?? 0) || a.name.localeCompare(b.name)); // best sellers first
   }, [data, q, filter]);
 
-  return (
-    <Screen scroll={false}>
-      <View style={{ padding: Spacing.lg, gap: Spacing.md }}>
-        <Row style={{ justifyContent: 'space-between' }}>
-          <T kind="title">Inventory</T>
-          <Button title="+ Add" onPress={() => router.push('/product/edit')} style={{ minHeight: 38 }} />
-        </Row>
-        <Input value={q} onChangeText={setQ} placeholder="Search name, SKU or category" autoCorrect={false} />
-        <Chips
-          value={filter}
-          onChange={setFilter}
-          options={[
-            { value: 'all', label: 'All' },
-            { value: 'low', label: 'Running low' },
-            { value: 'out', label: 'Out of stock' },
-            { value: 'dead', label: 'Not selling' },
-            { value: 'dropship', label: 'Dropship' },
-          ]}
-        />
-        {data && data.length ? (
-          <ExportButton
+  const tally = (f: Filter) => num((data ?? []).filter((p) => matches(p, f)).length);
+  const exportStock = (
+    <ExportButton
             what="stock"
             title="Export stock list to spreadsheet"
             rows={() => [
@@ -76,7 +58,27 @@ export default function InventoryScreen() {
               ]),
             ]}
           />
-        ) : null}
+  );
+
+  return (
+    <Screen scroll={false}>
+      <View style={{ padding: Spacing.lg, gap: Spacing.md }}>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <T kind="title">Stock</T>
+          <Button title="+ Add" onPress={() => router.push('/product/edit')} style={{ minHeight: 38 }} />
+        </Row>
+        <Input value={q} onChangeText={setQ} placeholder="Search name, SKU or category" autoCorrect={false} />
+        <Chips
+          value={filter}
+          onChange={setFilter}
+          options={[
+            { value: 'all', label: `All ${tally('all')}` },
+            { value: 'low', label: `Running low ${tally('low')}` },
+            { value: 'out', label: `Sold out ${tally('out')}` },
+            { value: 'dead', label: `Not selling ${tally('dead')}` },
+            ...((data ?? []).some((p) => p.fulfilment === 'dropship') ? [{ value: 'dropship' as Filter, label: `Dropship ${tally('dropship')}` }] : []),
+          ]}
+        />
       </View>
       {loading ? <Loading /> : null}
       {error ? (
@@ -93,49 +95,42 @@ export default function InventoryScreen() {
           !loading && !error ? (
             <Empty
               title={data?.length ? 'Nothing matches' : 'No products yet'}
-              body={data?.length ? 'Try another search or filter.' : 'Add your first product or import a CSV.'}
+              body={data?.length ? 'Try another search or filter.' : 'Import your sales, or add a product by hand.'}
               action={data?.length ? undefined : <Button title="Import my sales" kind="secondary" onPress={() => router.push('/import')} />}
             />
           ) : undefined
         }
+        ListFooterComponent={rows.length ? <View>{exportStock}</View> : undefined}
         renderItem={({ item: p }) => {
           const out = p.stock_known && p.stock_qty <= 0;
           const low = matches(p, 'low');
+          const sold = p.units_30d ?? 0;
           return (
             <Pressable
+              accessibilityRole="button"
               onPress={() => router.push(`/product/${p.id}`)}
               style={({ pressed }) => [
-                { backgroundColor: c.surface, borderColor: c.border, borderWidth: 1, borderRadius: Radius.md, padding: Spacing.md, gap: 4 },
+                { backgroundColor: c.surface, borderColor: c.border, borderWidth: 1, borderRadius: Radius.md, padding: Spacing.md },
                 pressed && { opacity: 0.7 },
               ]}>
-              <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <Row style={{ alignItems: 'flex-start' }}>
                 <View style={{ flex: 1 }}>
-                  <T numberOfLines={1} style={{ fontWeight: '700' }}>
+                  <T numberOfLines={2} style={{ fontWeight: '700' }}>
                     {p.name}
                   </T>
                   <T kind="muted">
-                    {p.sku}
+                    {price(p.sell_price, cur)} · {sold ? `${num(sold)} sold in 30 days` : 'no sales in 30 days'}
                     {p.fulfilment === 'dropship' ? ' · dropship' : ''}
-                    {p.category ? ` · ${p.category}` : ''}
                   </T>
                 </View>
                 <View style={{ alignItems: 'flex-end' }}>
-                  <T style={{ fontWeight: '800', color: out ? c.critical : c.text }}>
-                    {!p.stock_known ? '?' : out ? 'Out' : num(p.stock_qty)}
-                  </T>
-                  <T kind="muted">{!p.stock_known ? 'add stock' : p.fulfilment === 'dropship' ? 'supplier stock' : 'in stock'}</T>
+                  <T style={{ fontWeight: '800', color: out ? c.critical : c.text }}>{!p.stock_known ? 'Add stock' : out ? 'Sold out' : num(p.stock_qty)}</T>
+                  {p.stock_known && !out ? (
+                    <T kind="muted" style={low ? { color: c.critical, fontWeight: '700' } : undefined}>
+                      {low ? `${Math.max(1, Math.round(p.days_of_stock!))} days left` : p.fulfilment === 'dropship' ? 'at supplier' : 'in stock'}
+                    </T>
+                  ) : null}
                 </View>
-              </Row>
-              <Row style={{ justifyContent: 'space-between' }}>
-                <T kind="secondary">
-                  {num(p.units_30d ?? 0)} sold / 30d · {money(p.sell_price, cur)} · margin {pct(p.margin_pct ?? null, false)}
-                </T>
-                {p.days_of_stock != null && !out ? (
-                  <T kind="label" style={low ? { color: c.text } : undefined}>
-                    {low ? '▾ ' : ''}
-                    {Math.round(p.days_of_stock)}d left
-                  </T>
-                ) : null}
               </Row>
             </Pressable>
           );

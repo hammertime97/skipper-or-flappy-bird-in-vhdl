@@ -57,6 +57,7 @@ export type StockStatus =
   | 'out_of_stock'
   | 'reorder_now'
   | 'low'
+  | 'on_the_way'
   | 'healthy'
   | 'overstock'
   | 'dead_stock'
@@ -101,7 +102,19 @@ export interface ProductDetail extends Product {
   locked: boolean;
   forecast?: Forecast;
   stock_plan?: StockPlan;
-  recent_sales: { id: number; quantity: number; unit_price: number; channel: string; sold_at: string }[];
+  recent_sales: { id: number; quantity: number; unit_price: number; channel: string; sold_at: string; manual?: boolean }[];
+}
+
+/** A supplier order that was placed and hasn't arrived yet. */
+export interface OpenOrder {
+  id: number;
+  supplier: string;
+  placed_at: string;
+  due_at: string;
+  /** Days until it's due; negative when it's late. */
+  days_left: number;
+  cost: number;
+  items: { id: number; name: string; qty: number }[];
 }
 
 export interface ForecastItem {
@@ -178,6 +191,8 @@ export interface BriefAction {
   title: string;
   detail: string;
   sku: string;
+  /** On the phone: the product this is about. */
+  product_id?: number;
 }
 
 export interface WeeklyBriefReport {
@@ -412,3 +427,4 @@ export interface TrendLibrary {
 export type { Alert, AlertReport, Severity } from '@/local/brain/alerts';
 export type { Answer, AskContext } from '@/local/brain/ask';
 export type { Leak, LeakKind, LeakReport } from '@/local/brain/leaks';
+export type { MonthCosts, MonthReport } from '@/local/ledger';

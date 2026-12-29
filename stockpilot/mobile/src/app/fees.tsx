@@ -5,6 +5,7 @@ import { Button, Card, ErrorBox, Input, Loading, Row, Screen, T } from '@/compon
 import { Spacing } from '@/constants/theme';
 import { useApi } from '@/hooks/use-api';
 import { api } from '@/lib/api';
+import { parseNum } from '@/lib/format';
 
 /** Selling fees per platform, so profit is what the seller really keeps. */
 export default function FeesScreen() {
@@ -14,6 +15,8 @@ export default function FeesScreen() {
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState<Error | null>(null);
 
+  // What was typed; an emptied box means 0, and something unreadable keeps the old rate.
+  const typed = (v: string | undefined, old: number) => (v === undefined ? old : v.trim() === '' ? 0 : Math.max(0, parseNum(v) ?? old));
   const save = async () => {
     if (!data) return;
     setSaving(true);
@@ -22,7 +25,7 @@ export default function FeesScreen() {
       const body = Object.fromEntries(
         Object.entries(data.fees).map(([k, f]) => [
           k,
-          { pct: Number(edits[k]?.pct ?? f.pct) || 0, fixed: Number(edits[k]?.fixed ?? f.fixed) || 0 },
+          { pct: typed(edits[k]?.pct, f.pct), fixed: typed(edits[k]?.fixed, f.fixed) },
         ]),
       );
       await api.saveFees(body);
@@ -40,8 +43,7 @@ export default function FeesScreen() {
   return (
     <Screen edges={[]}>
       <T kind="secondary">
-        Each platform takes a cut of every sale. We take these off your profit. The numbers below are typical rates for most
-        categories; change them to match your account.
+        What each platform keeps from a sale. These are typical rates; change them to match your account and your profit is exact.
       </T>
       {loading ? <Loading /> : null}
       {error ? <ErrorBox error={error} onRetry={refresh} /> : null}

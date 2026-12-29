@@ -94,7 +94,7 @@ export default function Paywall() {
         <T kind="secondary">
           {SERVER_ENABLED
             ? 'Forecast every product, get your AI plan every week, and spot trends before your competitors.'
-            : 'Track 3 times as many products, see which ones make your money, find bundles, and export to spreadsheets.'}
+            : 'More products, every profit leak, and your full numbers.'}
         </T>
       </View>
 
@@ -166,14 +166,12 @@ export default function Paywall() {
 function Compare({ free, pro }: { free: number; pro: number }) {
   const c = useTheme();
   const rows: [string, string, string][] = [
-    ['Products tracked: forecasts, reorder dates, weekly plan, supplier orders', `${free}`, `${pro}`],
-    ['Your money makers (profit and losing products)', '–', '✓'],
-    ['Profit leak finder', 'Top 3', 'All'],
-    ['Bought together (bundle ideas)', '–', '✓'],
-    ['Export orders, forecasts and stock to a spreadsheet', '–', '✓'],
-    ['Imports from eBay, Amazon, Shopify, Etsy, TikTok Shop and Excel', '✓', '✓'],
-    ['Ask StockPilot, smart alerts, Monday digest', '✓', '✓'],
-    ['Dashboard, trends, calculator, product check, listing drafts', '✓', '✓'],
+    ['Products with forecasts and reorder dates', `${free}`, `${pro}`],
+    ['Profit leaks with the fix', 'Top 3', 'All'],
+    ['Money report', '2 months', '1 year'],
+    ['Your money makers and bundle ideas', '–', '✓'],
+    ['Export to spreadsheets', '–', '✓'],
+    ['Imports, supplier orders, alerts, Ask StockPilot and every other tool', '✓', '✓'],
   ];
   return (
     <Card style={{ gap: Spacing.sm }}>
@@ -181,18 +179,18 @@ function Compare({ free, pro }: { free: number; pro: number }) {
         <T kind="label" style={{ flex: 1 }}>
           {' '}
         </T>
-        <T kind="label" style={{ width: 52, textAlign: 'center' }}>
+        <T kind="label" style={{ width: 74, textAlign: 'center' }}>
           Free
         </T>
-        <T kind="label" style={{ width: 52, textAlign: 'center', color: c.tint }}>
+        <T kind="label" style={{ width: 74, textAlign: 'center', color: c.tint }}>
           Pro
         </T>
       </Row>
       {rows.map(([what, f, p]) => (
         <Row key={what} style={{ borderTopWidth: 1, borderTopColor: c.border, paddingTop: Spacing.sm }}>
           <T style={{ flex: 1 }}>{what}</T>
-          <T style={{ width: 52, textAlign: 'center' }}>{f}</T>
-          <T style={{ width: 52, textAlign: 'center', fontWeight: '700', color: c.tint }}>{p}</T>
+          <T style={{ width: 74, textAlign: 'center' }}>{f}</T>
+          <T style={{ width: 74, textAlign: 'center', fontWeight: '700', color: c.tint }}>{p}</T>
         </Row>
       ))}
     </Card>

@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Icon, type IconName } from '@/components/icons';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { ApiError } from '@/lib/api';
@@ -88,7 +89,7 @@ export function Card({ children, style, onPress }: { children: ReactNode; style?
   const base = [styles.card, { backgroundColor: c.surface, borderColor: c.border }, style];
   if (!onPress) return <View style={base}>{children}</View>;
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [base, pressed && { opacity: 0.7 }]}>
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [base, pressed && { opacity: 0.7 }]}>
       {children}
     </Pressable>
   );
@@ -127,7 +128,7 @@ export function Button({
         (pressed || disabled) && { opacity: 0.6 },
         style,
       ]}>
-      {loading ? <ActivityIndicator color={fg} /> : <Text style={[styles.buttonText, { color: fg }]}>{title}</Text>}
+      {loading ? <ActivityIndicator color={fg} /> : <Text style={[styles.buttonText, { color: fg }]} numberOfLines={2}>{title}</Text>}
     </Pressable>
   );
 }
@@ -163,6 +164,8 @@ export function Chips<V extends string>({
         return (
           <Pressable
             key={o.value}
+            accessibilityRole="button"
+            accessibilityState={{ selected: active }}
             onPress={() => onChange(o.value)}
             style={[
               styles.chip,
@@ -176,6 +179,93 @@ export function Chips<V extends string>({
   );
 }
 
+/** "▲ 12%" against the period before. */
+export function changeText(change: number | null): string {
+  if (change === null) return 'no earlier sales';
+  const p = Math.round(change * 100);
+  return p === 0 ? 'no change' : `${p > 0 ? '▲' : '▼'} ${Math.abs(p)}%`;
+}
+
+/** Tiles side by side, all the same height. */
+export function Tiles({ children }: { children: ReactNode }) {
+  return <Row style={{ alignItems: 'stretch' }}>{children}</Row>;
+}
+
+export type Tone = 'critical' | 'warning' | 'good' | 'tint' | 'neutral';
+
+/** A list in one card: rows with an icon, a short title, one line under it, and where they lead. */
+export function ListCard({ children }: { children: ReactNode }) {
+  return <Card style={{ paddingVertical: 0, paddingHorizontal: 0, overflow: 'hidden' }}>{children}</Card>;
+}
+
+export function ListRow({
+  title, body, icon, tone = 'tint', right, rightNote, onPress, first = false, lines = 2, badge,
+}: {
+  title: string;
+  body?: string;
+  icon?: IconName;
+  tone?: Tone;
+  right?: string;
+  rightNote?: string;
+  onPress?: () => void;
+  /** The first row in its card has no line above it. */
+  first?: boolean;
+  lines?: number;
+  badge?: string;
+}) {
+  const c = useTheme();
+  const color = tone === 'neutral' ? c.textSecondary : c[tone];
+  return (
+    <Pressable
+      accessibilityRole={onPress ? 'button' : undefined}
+      disabled={!onPress}
+      onPress={onPress}
+      style={({ pressed }) => [styles.listRow, { borderTopColor: c.border, borderTopWidth: first ? 0 : StyleSheet.hairlineWidth }, pressed && { backgroundColor: c.surfaceAlt }]}>
+      {icon ? (
+        <View style={[styles.listIcon, { backgroundColor: tone === 'tint' ? c.tintSoft : `${color}22` }]}>
+          <Icon name={icon} color={tone === 'warning' ? c.text : color} size={19} />
+        </View>
+      ) : null}
+      <View style={{ flex: 1, gap: 1 }}>
+        <Row gap={6}>
+          <T style={{ fontWeight: '600', flexShrink: 1 }} numberOfLines={lines}>
+            {title}
+          </T>
+          {badge ? <Badge text={badge} tone="tint" /> : null}
+        </Row>
+        {body ? (
+          <T kind="muted" numberOfLines={2}>
+            {body}
+          </T>
+        ) : null}
+      </View>
+      {right || rightNote ? (
+        <View style={{ alignItems: 'flex-end' }}>
+          {right ? <T style={{ fontWeight: '700', fontVariant: ['tabular-nums'] }}>{right}</T> : null}
+          {rightNote ? <T kind="muted">{rightNote}</T> : null}
+        </View>
+      ) : null}
+      {onPress ? <Icon name="right" color={c.textMuted} size={16} /> : null}
+    </Pressable>
+  );
+}
+
+/** A line of small text that opens to show more, for the "how" and the fine print. */
+export function More({ label, children }: { label: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const c = useTheme();
+  return (
+    <View style={{ gap: Spacing.xs }}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} hitSlop={8}>
+        <T kind="muted" style={{ color: c.tint, fontWeight: '600' }}>
+          {label} {open ? '▴' : '▾'}
+        </T>
+      </Pressable>
+      {open ? typeof children === 'string' ? <T kind="secondary">{children}</T> : children : null}
+    </View>
+  );
+}
+
 /** A KPI tile: label, hero value, and change vs the previous period. */
 export function StatTile({ label, value, change, style }: { label: string; value: string; change?: number | null; style?: StyleProp<ViewStyle> }) {
   const c = useTheme();
@@ -185,8 +275,8 @@ export function StatTile({ label, value, change, style }: { label: string; value
       <T kind="label">{label}</T>
       <T kind="hero">{value}</T>
       {change !== undefined ? (
-        <Text style={{ color: change === null ? c.textMuted : up ? c.positive : c.negative, fontSize: 13, fontWeight: '600' }}>
-          {change === null ? 'no prior data' : `${up ? '▲' : '▼'} ${Math.abs(Math.round(change * 100))}% vs prev.`}
+        <Text style={{ color: change === null || Math.abs(change) < 0.005 ? c.textMuted : up ? c.positive : c.negative, fontSize: 13, fontWeight: '600' }}>
+          {changeText(change)}
         </Text>
       ) : null}
     </Card>
@@ -197,6 +287,7 @@ const STATUS: Record<StockStatus, { label: string; icon: string; tone: 'critical
   out_of_stock: { label: 'Out of stock', icon: '⛔', tone: 'critical' },
   reorder_now: { label: 'Reorder now', icon: '!', tone: 'serious' },
   low: { label: 'Running low', icon: '▾', tone: 'warning' },
+  on_the_way: { label: 'On the way', icon: '→', tone: 'good' },
   healthy: { label: 'Healthy', icon: '✓', tone: 'good' },
   overstock: { label: 'Overstocked', icon: '▴', tone: 'muted' },
   dead_stock: { label: 'Not selling', icon: '•', tone: 'muted' },
@@ -313,9 +404,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  buttonText: { fontSize: 15, fontWeight: '700' },
+  buttonText: { fontSize: 15, fontWeight: '700', textAlign: 'center' },
   input: { borderWidth: 1, borderRadius: Radius.sm, paddingHorizontal: Spacing.md, paddingVertical: 10, fontSize: 16 },
   chip: { borderWidth: 1, borderRadius: Radius.pill, paddingHorizontal: 14, paddingVertical: 7 },
+  listRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md, minHeight: 56 },
+  listIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   pill: {
     flexDirection: 'row',
     alignItems: 'center',

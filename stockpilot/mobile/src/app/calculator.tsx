@@ -2,13 +2,13 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
-import { Button, Card, Chips, Input, Row, Screen, StatTile, T } from '@/components/ui';
+import { Button, Card, Chips, Input, Row, Screen, StatTile, T, Tiles } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useApi } from '@/hooks/use-api';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { money } from '@/lib/format';
+import { money, parseNum } from '@/lib/format';
 import { profitCalc } from '@/lib/profit';
 
 /** What one sale really earns after product cost, shipping and platform fees, and how much ads it can carry. */
@@ -24,7 +24,7 @@ export default function Calculator() {
   const [ads, setAds] = useState('');
   const [channel, setChannel] = useState('ebay');
 
-  const n = (v: string) => Math.max(0, Number(v.replace(',', '.')) || 0);
+  const n = (v: string) => Math.max(0, parseNum(v) ?? 0);
   const fee = fees.data?.fees[channel] ?? { label: '', pct: 0, fixed: 0 };
   const r = profitCalc(n(price), n(cost), n(ship), fee.pct, fee.fixed, n(ads));
   const color = r.profit < 0 ? c.critical : r.marginPct < 15 ? c.warning : c.good;
@@ -32,7 +32,6 @@ export default function Calculator() {
   return (
     <Screen edges={[]}>
       {params.name ? <T kind="heading">{params.name}</T> : null}
-      <T kind="secondary">What one sale really leaves you after the product, shipping and the platform&apos;s cut, and how much advertising it can carry.</T>
       <Card style={{ gap: Spacing.md }}>
         <Row>
           <View style={{ flex: 1 }}>
@@ -72,18 +71,18 @@ export default function Calculator() {
               {n(cost) ? '' : ' · add what you pay per item for a real answer'}
             </T>
           </Card>
-          <Row style={{ flexWrap: 'wrap' }}>
-            <StatTile label="Most you can pay for ads per sale" value={money(r.maxAdCost, cur)} />
+          <Tiles>
+            <StatTile label="Most you can spend on ads per sale" value={money(r.maxAdCost, cur)} />
             <StatTile label="Break-even ROAS" value={r.breakEvenRoas === null ? 'never' : `${r.breakEvenRoas.toFixed(2)}×`} />
-          </Row>
-          <Row style={{ flexWrap: 'wrap' }}>
+          </Tiles>
+          <Tiles>
             <StatTile label="Price for a 30% margin" value={r.priceFor30 === null ? '–' : money(r.priceFor30, cur)} />
             <StatTile label="Profit on 100 sales" value={money(r.profit * 100, cur)} />
-          </Row>
+          </Tiles>
           <T kind="muted">
             {r.breakEvenRoas === null
               ? 'At this price you lose money before any ads.'
-              : `Break-even ROAS ${r.breakEvenRoas.toFixed(2)}× means every ${money(1, cur)} spent on ads must bring ${money(r.breakEvenRoas, cur)} in sales, or that sale loses money.`}
+              : `Break-even ROAS: every ${money(1, cur)} of ads must bring in at least ${money(r.breakEvenRoas, cur)} of sales.`}
           </T>
         </>
       ) : (

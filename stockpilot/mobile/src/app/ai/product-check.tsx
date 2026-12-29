@@ -4,14 +4,14 @@ import { Linking, View } from 'react-native';
 
 import { KV, Sources, Working } from '@/components/ai-bits';
 import { ScoreBar } from '@/components/charts';
-import { Badge, Bullets, Button, Card, Chips, ErrorBox, Input, Row, Screen, Section, StatTile, T } from '@/components/ui';
+import { Badge, Bullets, Button, Card, Chips, ErrorBox, Input, Row, Screen, Section, StatTile, T, Tiles } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useAiRun } from '@/hooks/use-ai';
 import { useApi } from '@/hooks/use-api';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError, SERVER_ENABLED } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { money } from '@/lib/format';
+import { money, parseNum } from '@/lib/format';
 import { checkProduct, type CheckResult } from '@/lib/offline-tools';
 import type { ProductCheckReport } from '@/lib/types';
 
@@ -38,7 +38,7 @@ export default function ProductCheck() {
   const { run, running, error } = useAiRun(api.productCheck);
   const aiAvailable = SERVER_ENABLED && !local;
 
-  const n = (v: string) => Math.max(0, Number(v.replace(',', '.')) || 0);
+  const n = (v: string) => Math.max(0, parseNum(v) ?? 0);
   const fee = fees.data?.fees[channel] ?? { label: '', pct: 0, fixed: 0 };
 
   const check = () => {
@@ -74,7 +74,6 @@ export default function ProductCheck() {
 
   return (
     <Screen edges={[]}>
-      <T kind="secondary">Thinking of selling something new? Check the margin, whether it&apos;s trending and what could go wrong, before you buy stock.</T>
       <Card style={{ gap: Spacing.md }}>
         <Input label="Product idea" value={idea} onChangeText={setIdea} placeholder="e.g. heated pet bed with timer" multiline />
         <Row>
@@ -109,14 +108,14 @@ export default function ProductCheck() {
           </Card>
           {calc ? (
             <>
-              <Row style={{ flexWrap: 'wrap' }}>
+              <Tiles>
                 <StatTile label="Profit per sale" value={money(calc.profit, cur)} />
                 <StatTile label="Platform fees" value={money(calc.fees, cur)} />
-              </Row>
-              <Row style={{ flexWrap: 'wrap' }}>
+              </Tiles>
+              <Tiles>
                 <StatTile label="Most you can spend on ads per sale" value={money(calc.maxAdCost, cur)} />
                 <StatTile label="Price for a 30% margin" value={calc.priceFor30 == null ? '–' : money(calc.priceFor30, cur)} />
-              </Row>
+              </Tiles>
             </>
           ) : null}
 
@@ -139,8 +138,7 @@ export default function ProductCheck() {
             ) : (
               <Card>
                 <T kind="secondary">
-                  Not in our trends list. That can be good (less competition) but means less proof of demand. Look it up on TikTok Shop and
-                  Amazon best-sellers before buying stock.
+                  Not in our trends list: maybe less competition, but no proof of demand. Look it up on TikTok Shop and Amazon first.
                 </T>
               </Card>
             )}
@@ -151,7 +149,7 @@ export default function ProductCheck() {
               {result.flags.length ? (
                 <Bullets items={result.flags} />
               ) : (
-                <T kind="secondary">No common rule or shipping problems spotted from the name. Still ask the supplier for photos of the real product and its packaging.</T>
+                <T kind="secondary">Nothing obvious from the name. Still ask the supplier for photos of the real product and its packaging.</T>
               )}
             </Card>
           </Section>

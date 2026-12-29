@@ -1,31 +1,31 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Linking, Pressable, View } from 'react-native';
+import { Linking, Pressable, Text, View } from 'react-native';
 
-import { AlertCard } from '@/components/alert-card';
 import { BarChart } from '@/components/charts';
-import { Icon } from '@/components/icons';
-import { InsightSections, PlanCard, ProTeaser } from '@/components/insights';
-import { Button, Card, Chips, Empty, ErrorBox, Loading, Row, Screen, Section, StatTile, T } from '@/components/ui';
-import { Spacing } from '@/constants/theme';
+import { Icon, type IconName } from '@/components/icons';
+import { Button, Card, changeText, Empty, ErrorBox, ListCard, ListRow, Loading, Row, Screen, Section, T, type Tone } from '@/components/ui';
+import { Radius, Spacing } from '@/constants/theme';
 import { useApi } from '@/hooks/use-api';
 import { useTheme } from '@/hooks/use-theme';
 import { api, DEMO, GET_APP_URL } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { money, num, shortDate } from '@/lib/format';
+import { count, money, num, shortDate } from '@/lib/format';
 import { notificationsOn, notificationsSupported, scheduleNotifications, turnOnNotifications } from '@/lib/notify';
 import { tokenStore } from '@/lib/token-store';
-import type { Product } from '@/lib/types';
+import type { Alert, AlertReport, Dashboard, LeakReport, OpenOrder } from '@/lib/types';
 
+const NOTIFY_ASKED = 'stockpilot.notify-asked';
+
+/** Home: how the store is doing, the few things that need the seller, and the way to everything else. */
 export default function DashboardScreen() {
   const { user, local } = useAuth();
   const c = useTheme();
   const { data, error, loading, refreshing, refresh } = useApi(api.dashboard);
-  const plan = useApi(api.plan);
-  const insights = useApi(api.insights);
-  // The on-phone brain: alerts and profit leaks (server accounts don't have them).
+  // The on-phone brain: alerts, profit leaks and orders on the way (server accounts don't have them).
   const alerts = useApi(async () => (local ? api.alerts() : null));
   const leaks = useApi(async () => (local ? api.leaks() : null));
+  const onTheWay = useApi(async () => (local ? api.purchaseOrders() : []));
   const [offerNotify, setOfferNotify] = useState(false);
   useEffect(() => {
     if (!alerts.data) return;
@@ -41,19 +41,17 @@ export default function DashboardScreen() {
     await tokenStore.set(NOTIFY_ASKED, '1');
     if (yes && (await turnOnNotifications()) && alerts.data) await scheduleNotifications(alerts.data);
   };
-  const refreshAll = () => Promise.all([refresh(), plan.refresh(), insights.refresh(), alerts.refresh(), leaks.refresh()]);
-  const [period, setPeriod] = useState<'7d' | '30d'>('7d');
-  const [seeding, setSeeding] = useState<string | null>(null);
+  const refreshAll = () => Promise.all([refresh(), alerts.refresh(), leaks.refresh(), onTheWay.refresh()]);
+  const [seeding, setSeeding] = useState(false);
   const cur = data?.currency ?? user?.currency ?? 'USD';
-  const pro = user?.billing.plan === 'pro';
 
-  const seed = async (key?: string) => {
-    setSeeding(key ?? 'small');
+  const seed = async () => {
+    setSeeding(true);
     try {
-      await api.seedDemo(key);
+      await api.seedDemo();
       await refreshAll();
     } finally {
-      setSeeding(null);
+      setSeeding(false);
     }
   };
 
@@ -62,17 +60,19 @@ export default function DashboardScreen() {
       <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
         <View style={{ flex: 1 }}>
           <T kind="muted">{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</T>
-          <T kind="title">{data?.store_name || user?.store_name || 'Your store'}</T>
+          <T kind="title" numberOfLines={2}>
+            {data?.store_name || user?.store_name || 'Your store'}
+          </T>
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Account" onPress={() => router.push('/account')} style={{ padding: 6 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Account" onPress={() => router.push('/account')} hitSlop={8} style={{ padding: 6 }}>
           <Icon name="gear" color={c.textSecondary} />
         </Pressable>
       </Row>
 
       {DEMO ? (
-        <Card style={{ gap: Spacing.sm, borderColor: c.tint, borderWidth: 2 }}>
-          <T style={{ fontWeight: '700' }}>You’re trying StockPilot with a sample store: 554 products, 6 months of eBay sales, everything unlocked.</T>
-          <T kind="secondary">Tap around: Ask StockPilot a question, open your profit leaks, check what to reorder. To try your own sales file, go to Account → Import sales or stock. It all runs in your browser; nothing is uploaded.</T>
+        <Card style={{ gap: Spacing.sm, borderColor: c.tint, borderWidth: 1.5 }}>
+          <T style={{ fontWeight: '700' }}>This is a sample store. Tap anything!</T>
+          <T kind="secondary">To try your own sales file: the gear at the top, then Import. It stays in your browser.</T>
           {GET_APP_URL ? <Button title="Get the app" onPress={() => Linking.openURL(GET_APP_URL)} /> : null}
         </Card>
       ) : null}
@@ -81,22 +81,15 @@ export default function DashboardScreen() {
 
       {data && data.inventory.skus === 0 ? (
         <Empty
-          title="Let's bring in your sales"
-          body="Download your sales file from eBay, Amazon, Shopify, Etsy, TikTok Shop or Excel and upload it here. We show you exactly where to click."
+          title="Know what to order, and what you really earn"
+          body="Bring in your sales from eBay, Amazon, Shopify, Etsy, TikTok Shop or Excel. We show you where to click."
           action={
             <View style={{ gap: Spacing.sm, alignSelf: 'stretch' }}>
               <Button title="Import my sales (2 minutes)" onPress={() => router.push('/import')} />
-              <Button title="Just look around with a demo store" kind="secondary" onPress={() => seed()} loading={seeding === 'small'} disabled={!!seeding} />
-              {local ? (
-                <Button
-                  title="Try a big demo store (550 products)"
-                  kind="secondary"
-                  onPress={() => seed('bigstore')}
-                  loading={seeding === 'bigstore'}
-                  disabled={!!seeding}
-                />
-              ) : null}
-              <Button title="Add a product by hand" kind="secondary" onPress={() => router.push('/product/edit')} />
+              <Button title="Just look around with a demo store" kind="secondary" onPress={seed} loading={seeding} />
+              <T style={{ color: c.tint, fontWeight: '600', textAlign: 'center', padding: Spacing.sm }} onPress={() => router.push('/product/edit')}>
+                Add a product by hand
+              </T>
             </View>
           }
         />
@@ -104,182 +97,171 @@ export default function DashboardScreen() {
 
       {data && data.inventory.skus > 0 ? (
         <>
-          <Chips
-            value={period}
-            onChange={setPeriod}
-            options={[
-              { value: '7d', label: 'Last 7 days' },
-              { value: '30d', label: 'Last 30 days' },
-            ]}
-          />
-          {data.todo.map((t) => (
-            <Card key={t.key} style={{ gap: Spacing.sm, borderColor: c.warning }}>
-              <T style={{ fontWeight: '700' }}>{t.text}</T>
-              <Button
-                title={t.key === 'stock' ? 'Add stock counts' : 'Add costs'}
-                onPress={() => router.push({ pathname: '/stock-counts', params: { tab: t.key } })}
-              />
-            </Card>
-          ))}
-          {plan.data ? <PlanCard plan={plan.data} /> : null}
-          {alerts.data ? <AttentionCard report={alerts.data} /> : null}
+          <Results data={data} cur={cur} />
+          <AskBar />
+          <Attention data={data} report={alerts.data} leaks={leaks.data} orders={onTheWay.data ?? []} cur={cur} ready={!local || !!alerts.data} />
           {offerNotify ? (
             <Card style={{ gap: Spacing.sm }}>
               <T style={{ fontWeight: '700' }}>Want a nudge when something needs you?</T>
-              <T kind="secondary">A short digest every Monday morning, and a reminder on the day each supplier order is due. All worked out on your phone.</T>
+              <T kind="secondary">One short digest on Mondays, and a reminder on the day an order is due.</T>
               <Row>
                 <Button title="Turn on" onPress={() => answerNotify(true)} />
                 <Button title="Not now" kind="secondary" onPress={() => answerNotify(false)} />
               </Row>
             </Card>
           ) : null}
-          {leaks.data && leaks.data.count > 0 ? (
-            <Card style={{ gap: 4 }} onPress={() => router.push('/leaks')}>
-              <T kind="label">Profit leaks</T>
-              <T style={{ fontWeight: '700' }}>
-                About {money(leaks.data.monthly_total, cur)} a month is slipping away{leaks.data.cash_total > 0 ? `, and ${money(leaks.data.cash_total, cur)} is stuck in stock` : ''}
-              </T>
-              <T kind="secondary">{leaks.data.count} found, each with the fix →</T>
-            </Card>
-          ) : null}
-          <Row style={{ flexWrap: 'wrap' }}>
-            <StatTile label="Revenue" value={money(data.kpis[period].revenue, cur)} change={data.kpis[period].change.revenue} />
-            <StatTile label="Profit after fees" value={money(data.kpis[period].profit, cur)} change={data.kpis[period].change.profit} />
-          </Row>
-          <Row style={{ flexWrap: 'wrap' }}>
-            <StatTile label="Orders" value={num(data.kpis[period].orders)} change={data.kpis[period].change.orders} />
-            <StatTile label="Units sold" value={num(data.kpis[period].units)} change={data.kpis[period].change.units} />
-          </Row>
 
-          <Card style={{ gap: Spacing.sm }}>
-            <T kind="heading">Daily revenue, last 30 days</T>
+          <Card style={{ gap: Spacing.xs }}>
+            <T kind="heading">Sales, last 30 days</T>
             <BarChart
               data={data.daily.map((d) => ({ label: shortDate(d.date), value: d.revenue }))}
               readout={(d) => `${d.label}: ${money(d.value, cur)}`}
+              hint="Touch a bar to see the day"
             />
           </Card>
 
-          <Section title="Inventory">
-            <Row style={{ flexWrap: 'wrap' }}>
-              <StatTile label="Products" value={num(data.inventory.skus)} />
-              <StatTile label="Units on hand" value={num(data.inventory.units_on_hand)} />
-            </Row>
-            <Row style={{ flexWrap: 'wrap' }}>
-              <StatTile label="Stock value (cost)" value={money(data.inventory.stock_value_cost, cur)} />
-              <StatTile label="Stock value (retail)" value={money(data.inventory.stock_value_retail, cur)} />
-            </Row>
-            <Card style={{ gap: Spacing.xs }}>
-              <AlertLine color={c.critical} icon="⛔" text={`${data.inventory.out_of_stock} out of stock and still selling`} />
-              <AlertLine color={c.warning} icon="▾" text={`${data.inventory.low_stock} running low`} />
-              <AlertLine color={c.textMuted} icon="•" text={`${data.inventory.dead_stock} not sold in 30 days`} />
-            </Card>
+          <Section title="Best sellers this month">
+            <ListCard>
+              {data.top_sellers.map((p, i) => (
+                <ListRow
+                  key={p.id}
+                  first={i === 0}
+                  title={p.name}
+                  right={money(p.revenue_30d ?? 0, cur)}
+                  rightNote={`${num(p.units_30d ?? 0)} sold`}
+                  onPress={() => router.push(`/product/${p.id}`)}
+                />
+              ))}
+            </ListCard>
           </Section>
 
-          {data.low_stock.length ? (
-            <Section title="Running low">
-              <ProductList products={data.low_stock} cur={cur} detail={(p) => `${p.days_of_stock} days left · ${p.stock_qty} in stock`} />
-            </Section>
-          ) : null}
-
-          <Section title="Top sellers (30 days)">
-            <ProductList products={data.top_sellers} cur={cur} detail={(p) => `${money(p.revenue_30d ?? 0, cur)} · ${p.units_30d} sold`} />
-          </Section>
-
-          {insights.data ? (
-            pro ? (
-              <InsightSections data={insights.data} cur={cur} />
-            ) : (
-              <ProTeaser
-                title="Your money makers & bought together"
-                body="See which few products earn most of your profit, which ones lose money, and which products customers buy together, so you can bundle them."
-              />
-            )
-          ) : null}
-
-          {data.dead_stock.length ? (
-            <Section title="Not selling">
-              <ProductList
-                products={data.dead_stock}
-                cur={cur}
-                detail={(p) => `${p.stock_qty} in stock · ${money(p.stock_qty * p.cost_price, cur)} tied up`}
-              />
-            </Section>
-          ) : null}
-
-          {data.channels.length ? (
-            <Section title="Revenue by channel (30 days)">
-              <Card style={{ gap: Spacing.sm }}>
-                {data.channels.map((ch) => (
-                  <Row key={ch.channel} style={{ justifyContent: 'space-between' }}>
-                    <T style={{ textTransform: 'capitalize' }}>{ch.channel}</T>
-                    <T kind="label">{money(ch.revenue, cur)}</T>
-                  </Row>
-                ))}
-              </Card>
-            </Section>
-          ) : null}
+          <ListCard>
+            <ListRow first icon="list" title="This week’s plan" body="What to order, push and clear" onPress={() => router.push('/ai/weekly-plan')} />
+            {local ? <ListRow icon="coin" title="Money report" body="What’s left each month after everything" onPress={() => router.push('/money')} /> : null}
+            <ListRow
+              icon="box"
+              title={`${money(data.inventory.stock_value_cost, cur)} in stock`}
+              body={`${count(data.inventory.skus, 'product')}, ${count(data.inventory.units_on_hand, 'item')} on the shelf`}
+              onPress={() => router.navigate('/inventory')}
+            />
+          </ListCard>
         </>
       ) : null}
     </Screen>
   );
 }
 
-const NOTIFY_ASKED = 'stockpilot.notify-asked';
-
-/** The few things that need the seller now, from the on-phone alerts. */
-function AttentionCard({ report }: { report: import('@/lib/types').AlertReport }) {
+/** The headline: profit first, with sales, orders and items under it. */
+function Results({ data, cur }: { data: Dashboard; cur: string }) {
   const c = useTheme();
-  const top = report.items.filter((a) => a.severity === 'urgent' || a.severity === 'warning').slice(0, 3);
-  const total = report.counts.urgent + report.counts.warning;
-  if (!top.length) {
-    return (
-      <Card style={{ gap: 4 }} onPress={() => router.push('/alerts')}>
-        <T kind="label">Needs your attention</T>
-        <T style={{ fontWeight: '700', color: c.good }}>All clear: nothing urgent today ✓</T>
-      </Card>
-    );
+  const [period, setPeriod] = useState<'7d' | '30d'>('7d');
+  const k = data.kpis[period];
+  const soft = 'rgba(255,255,255,0.8)';
+  const cells: [string, string, number | null][] = [
+    ['Sales', money(k.revenue, cur), k.change.revenue],
+    ['Orders', num(k.orders), k.change.orders],
+    ['Items sold', num(k.units), k.change.units],
+  ];
+  return (
+    <View style={{ backgroundColor: c.hero, borderRadius: Radius.lg, padding: Spacing.lg, gap: Spacing.md }}>
+      <Row style={{ justifyContent: 'space-between' }}>
+        <Text style={{ color: soft, fontSize: 14, fontWeight: '600' }}>Profit after fees</Text>
+        <Row gap={2} style={{ backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: Radius.pill, padding: 2 }}>
+          {(['7d', '30d'] as const).map((p) => (
+            <Pressable
+              key={p}
+              accessibilityRole="button"
+              accessibilityState={{ selected: p === period }}
+              accessibilityLabel={p === '7d' ? 'Last 7 days' : 'Last 30 days'}
+              onPress={() => setPeriod(p)}
+              style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: Radius.pill, backgroundColor: p === period ? '#ffffff' : 'transparent' }}>
+              <Text style={{ color: p === period ? '#12406f' : '#ffffff', fontSize: 13, fontWeight: '700' }}>{p === '7d' ? '7 days' : '30 days'}</Text>
+            </Pressable>
+          ))}
+        </Row>
+      </Row>
+      <View>
+        <Text style={{ color: '#ffffff', fontSize: 38, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{money(k.profit, cur)}</Text>
+        <Text style={{ color: soft, fontSize: 14 }}>
+          {k.change.profit === null ? 'No earlier sales to compare with' : `${changeText(k.change.profit)} on the ${period === '7d' ? 'week' : '30 days'} before`}
+        </Text>
+      </View>
+      <Row style={{ alignItems: 'flex-start' }}>
+        {cells.map(([label, value, ch]) => (
+          <View key={label} style={{ flex: 1 }}>
+            <Text style={{ color: soft, fontSize: 13 }}>{label}</Text>
+            <Text style={{ color: '#ffffff', fontSize: 18, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{value}</Text>
+            {ch !== null ? <Text style={{ color: soft, fontSize: 12 }}>{changeText(ch)}</Text> : null}
+          </View>
+        ))}
+      </Row>
+      {data.inventory.cost_missing ? (
+        <Text style={{ color: soft, fontSize: 13 }}>Looks higher than it is: {count(data.inventory.cost_missing, 'product')} {data.inventory.cost_missing === 1 ? 'has' : 'have'} no cost price yet.</Text>
+      ) : null}
+    </View>
+  );
+}
+
+function AskBar() {
+  const c = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => router.push('/ai/assistant')}
+      style={({ pressed }) => [
+        { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, borderRadius: Radius.pill, paddingHorizontal: Spacing.lg, minHeight: 48 },
+        pressed && { opacity: 0.7 },
+      ]}>
+      <Icon name="spark" color={c.tint} size={20} />
+      <T style={{ color: c.textSecondary, flex: 1 }} numberOfLines={1}>
+        Ask anything: “What should I reorder?”
+      </T>
+    </Pressable>
+  );
+}
+
+const ICON: Record<Alert['severity'], { icon: IconName; tone: Tone }> = {
+  urgent: { icon: 'alert', tone: 'critical' },
+  warning: { icon: 'alert', tone: 'warning' },
+  good: { icon: 'trend', tone: 'good' },
+  info: { icon: 'bell', tone: 'neutral' },
+};
+
+/** One short list: set-up gaps, the top alerts, money slipping away, deliveries on the way. */
+function Attention({ data, report, leaks, orders, cur, ready }: { data: Dashboard; report: AlertReport | null; leaks: LeakReport | null; orders: OpenOrder[]; cur: string; ready: boolean }) {
+  const c = useTheme();
+  if (!ready) return <Loading />;
+  const top = (report?.items ?? []).filter((a) => a.severity !== 'info').slice(0, 3);
+  const more = (report?.items.length ?? 0) - top.length;
+  const rows: Omit<React.ComponentProps<typeof ListRow>, 'first'>[] = [
+    ...data.todo.map((t) => ({
+      icon: 'pencil' as IconName,
+      title: t.key === 'stock' ? `Add stock for ${count(t.count, 'product')}` : `Add what you pay for ${count(t.count, 'product')}`,
+      body: t.key === 'stock' ? 'So we can tell you when to reorder' : 'So your profit is right',
+      onPress: () => router.push({ pathname: '/stock-counts', params: { tab: t.key } }),
+    })),
+    ...top.map((a) => ({ ...ICON[a.severity], title: a.title, body: a.short ?? a.body, onPress: a.action ? () => router.push(a.action!.href as never) : undefined })),
+  ];
+  if (leaks && leaks.monthly_total >= 1) {
+    rows.push({ icon: 'drop', tone: 'critical', title: `${money(leaks.monthly_total, cur)} a month is slipping away`, body: `${count(leaks.count, 'profit leak')} found, each with the fix`, onPress: () => router.push('/leaks') });
+  }
+  if (orders.length) {
+    const next = orders[0];
+    rows.push({ icon: 'truck', tone: 'good', title: `${count(orders.length, 'order')} on the way`, body: next.days_left < 0 ? `${next.supplier} is late` : `Next: ${next.supplier}, due ${shortDate(next.due_at)}`, onPress: () => router.push('/orders') });
   }
   return (
     <View style={{ gap: Spacing.sm }}>
       <Row style={{ justifyContent: 'space-between' }}>
         <T kind="heading">Needs your attention</T>
-        <T style={{ color: c.tint, fontWeight: '700' }} onPress={() => router.push('/alerts')}>
-          See all {total} →
-        </T>
+        {more > 0 ? (
+          <T style={{ color: c.tint, fontWeight: '700' }} onPress={() => router.push('/alerts')}>
+            {more} more
+          </T>
+        ) : null}
       </Row>
-      {top.map((a) => (
-        <AlertCard key={a.id} a={a} compact />
-      ))}
+      <ListCard>
+        {rows.length ? rows.map((r, i) => <ListRow key={r.title} first={i === 0} {...r} />) : <ListRow first icon="check" tone="good" title="All clear today" body="Stock is covered and sales are steady" />}
+      </ListCard>
     </View>
-  );
-}
-
-function AlertLine({ color, icon, text }: { color: string; icon: string; text: string }) {
-  return (
-    <Row>
-      <T style={{ color, fontWeight: '800', width: 18 }}>{icon}</T>
-      <T>{text}</T>
-    </Row>
-  );
-}
-
-function ProductList({ products, detail }: { products: Product[]; cur: string; detail: (p: Product) => string }) {
-  return (
-    <Card style={{ paddingVertical: Spacing.sm }}>
-      {products.map((p, i) => (
-        <View key={p.id}>
-          {i > 0 ? <View style={{ height: 1, opacity: 0.08, backgroundColor: '#888' }} /> : null}
-          <Row style={{ paddingVertical: Spacing.sm, justifyContent: 'space-between' }}>
-            <View style={{ flex: 1 }}>
-              <T numberOfLines={1} style={{ fontWeight: '600' }} >
-                {p.name}
-              </T>
-              <T kind="muted">{detail(p)}</T>
-            </View>
-            <Button kind="secondary" title="Open" onPress={() => router.push(`/product/${p.id}`)} style={{ minHeight: 34 }} />
-          </Row>
-        </View>
-      ))}
-    </Card>
   );
 }

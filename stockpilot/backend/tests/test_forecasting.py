@@ -112,3 +112,15 @@ def test_dropship_note():
     fc = forecast_weekly([14] * 12)
     plan = plan_stock(fc, 5, 0, 10, NOW, fulfilment="dropship")
     assert any("supplier" in n.lower() for n in plan.notes)
+
+
+def test_an_order_on_the_way_stops_the_nagging():
+    fc = forecast_weekly([10] * 20)
+    before = plan_stock(fc, stock=5, incoming=0, lead_time_days=14, today=NOW)
+    assert before.status == "reorder_now" and before.reorder_qty > 0
+    after = plan_stock(fc, stock=5, incoming=before.reorder_qty, lead_time_days=14, today=NOW)
+    assert (after.status, after.reorder_qty, after.order_by) == ("on_the_way", 0, None)
+    sold_out = plan_stock(fc, stock=0, incoming=before.reorder_qty + 5, lead_time_days=14, today=NOW)
+    assert sold_out.status == "on_the_way" and "on the way" in sold_out.reason
+    # A small order that doesn't cover the need still asks for the rest.
+    assert plan_stock(fc, stock=5, incoming=2, lead_time_days=14, today=NOW).status == "reorder_now"

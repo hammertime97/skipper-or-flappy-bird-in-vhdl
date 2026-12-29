@@ -14,6 +14,8 @@ export interface Leak {
   product_id: number | null;
   product_name: string | null;
   title: string;
+  /** The fix in a few words, for lists. */
+  short: string;
   detail: string;
   fix: string;
   /** Profit lost (or that could be gained) per month. */
@@ -89,6 +91,7 @@ export function findLeaks(f: Facts, freeLimit: number | null = null): LeakReport
         if (unit < 0) {
           add({
             kind: 'loss', severity: 'high', product: p, monthly: -unit * monthlyUnits, cash: 0, suggested_price: fixPrice ? shelf(fixPrice) : null,
+            short: fixPrice ? `Loses ${m(-unit)} a sale. Raise to ${m(shelf(fixPrice))}` : `Loses ${m(-unit)} a sale. Find a cheaper supplier`,
             title: `${p.name} loses ${m(-unit)} on every sale`,
             detail: `It sells for about ${m(price)}. You pay ${m(p.cost_price)}, and fees take ${m(a.fees / a.units)}. That's ${fmtNum(a.units)} sold in the last ${Math.round(span)} days, each one at a loss.`,
             fix: fixPrice ? `Raise the price to about ${m(shelf(fixPrice))} (a ${fmtPct(TARGET_MARGIN)} margin after fees), find a cheaper supplier, or stop selling it.` : 'Fees and cost are higher than any sensible price: find a cheaper supplier or stop selling it.',
@@ -97,6 +100,7 @@ export function findLeaks(f: Facts, freeLimit: number | null = null): LeakReport
           const target = shelf(priceFor(p.cost_price, feeRate, 0.2) ?? fixPrice);
           add({
             kind: 'thin_margin', severity: 'medium', product: p, monthly: Math.max(0, (target - price) * (1 - feeRate)) * monthlyUnits, cash: 0, suggested_price: target,
+            short: `Keeps only ${fmtPct(margin)}. Try ${m(target)}`,
             title: `${p.name} only keeps ${fmtPct(margin)} of each sale`,
             detail: `You keep ${m(unit)} of a ${m(price)} sale after cost and fees. One return wipes out the profit of several sales.`,
             fix: `Try ${m(target)}. If sales hold, that's about ${m(Math.max(0, (target - price) * (1 - feeRate)) * monthlyUnits)} more profit a month.`,
@@ -109,6 +113,7 @@ export function findLeaks(f: Facts, freeLimit: number | null = null): LeakReport
           if (rp < bp * 0.92 && unit >= 0) {
             add({
               kind: 'price_slip', severity: 'medium', product: p, monthly: (bp - rp) * r.units * (1 - feeRate), cash: 0, suggested_price: Math.round(bp * 100) / 100,
+              short: `Down to ${m(rp)}. Go back to ${m(bp)}`,
               title: `${p.name} sells for ${fmtPct((bp - rp) / bp)} less than it used to`,
               detail: `Average price ${m(rp)} in the last 30 days, against ${m(bp)} in the 3 months before. ${r.units >= b.units / 3 ? "Sales didn't rise enough to make up for it." : 'Sales fell as well.'}`,
               fix: `Check for a discount, coupon or automatic price rule that's still running. Going back to ${m(bp)} on ${fmtNum(r.units)} sales a month adds about ${m((bp - rp) * r.units * (1 - feeRate))}.`,
@@ -124,6 +129,7 @@ export function findLeaks(f: Facts, freeLimit: number | null = null): LeakReport
             const names: Record<string, string> = { ebay: 'eBay', amazon: 'Amazon', shopify: 'your website', etsy: 'Etsy', tiktok: 'TikTok Shop', other: 'other channels' };
             add({
               kind: 'channel_gap', severity: 'low', product: p, monthly: gap * worst.units * perMonth, cash: 0, suggested_price: null,
+              short: `Raise the price on ${names[worst.ch] ?? worst.ch} by ${m(gap)}`,
               title: `${p.name} earns ${m(gap)} less per sale on ${names[worst.ch] ?? worst.ch}`,
               detail: `You keep ${m(best.unit)} a sale on ${names[best.ch] ?? best.ch} but ${m(worst.unit)} on ${names[worst.ch] ?? worst.ch} (${fmtNum(worst.units)} sold there in ${Math.round(span)} days), because of fees or a lower price.`,
               fix: `Raise the ${names[worst.ch] ?? worst.ch} price by about ${m(gap)}, or send buyers to ${names[best.ch] ?? best.ch}.`,
@@ -138,6 +144,7 @@ export function findLeaks(f: Facts, freeLimit: number | null = null): LeakReport
       const lostUnits = fc.next_week * (30 / 7);
       add({
         kind: 'stockout', severity: 'high', product: p, monthly: unitProfit != null ? unitProfit * lostUnits : 0, cash: 0, suggested_price: null,
+        short: `Sells ${perWeek(fc.next_week)}. Order ${fmtNum(plan.reorder_qty)} now`,
         title: `${p.name} is sold out: about ${perWeek(fc.next_week)} in missed sales`,
         detail: `Customers were still buying it. Each missed sale is ${unitProfit != null ? m(unitProfit) + ' of profit' : 'lost revenue'}, and a listing that stays out of stock can drop in search.`,
         fix: `Order ${fmtNum(plan.reorder_qty)} now${p.supplier ? ` from ${p.supplier}` : ''}. Until it arrives, point buyers to a similar product.`,
@@ -147,6 +154,7 @@ export function findLeaks(f: Facts, freeLimit: number | null = null): LeakReport
       if (lostUnits >= 1) {
         add({
           kind: 'runs_out_early', severity: 'high', product: p, monthly: unitProfit != null ? unitProfit * lostUnits : 0, cash: 0, suggested_price: null,
+          short: `${plan.stockout_in_days} days left, delivery takes ${p.lead_time_days}. Order ${fmtNum(plan.reorder_qty)}`,
           title: `${p.name} runs out in ${plan.stockout_in_days} days, ${gapDays} days before new stock can arrive`,
           detail: `The supplier needs about ${p.lead_time_days} days. About ${fmtNum(lostUnits)} sales could be missed in the gap.`,
           fix: `Order ${fmtNum(plan.reorder_qty)} today and ask for faster shipping, or raise the price a little to slow sales until it arrives.`,
@@ -166,6 +174,7 @@ export function findLeaks(f: Facts, freeLimit: number | null = null): LeakReport
       const floor = priceFor(p.cost_price, storeFee, 0);
       add({
         kind: 'dead_stock', severity: cash >= 200 ? 'medium' : 'low', product: p, monthly: cash * HOLDING, cash, suggested_price: floor ? Math.ceil(floor * 100) / 100 : null,
+        short: `${fmtNum(p.stock_qty)} in stock${last == null ? ', never sold' : `, no sale for ${Math.round(idle!)} days`}`,
         title: `${m(cash)} stuck in ${p.name}`,
         detail: `${fmtNum(p.stock_qty)} in stock and ${last == null ? 'no sales yet' : `no sales for ${Math.round(idle!)} days`}. Stock that sits costs storage and holds cash you could put into best sellers.`,
         fix: `Clear it: bundle it with a best seller, or discount it${floor ? ` (not below ${m(Math.ceil(floor * 100) / 100)}, where a sale stops covering cost and fees)` : ''}.`,
@@ -177,6 +186,7 @@ export function findLeaks(f: Facts, freeLimit: number | null = null): LeakReport
         if (cash >= 50) {
           add({
             kind: 'overstock', severity: 'low', product: p, monthly: cash * HOLDING, cash, suggested_price: null,
+            short: `${fmtNum(Math.round(weeks))} weeks of stock. Don't reorder yet`,
             title: `${p.name}: ${fmtNum(Math.round(weeks))} weeks of stock`,
             detail: `${fmtNum(p.stock_qty)} in stock for about ${fmtNum(fc.next_week, 1)} sales a week. About ${fmtNum(excess)} units (${m(cash)} at cost) won't sell for 3 months or more.`,
             fix: "Don't reorder it for now, and use it in bundles or promotions to turn it back into cash.",
@@ -191,8 +201,9 @@ export function findLeaks(f: Facts, freeLimit: number | null = null): LeakReport
     out.push({
       id: 'missing_cost:store', kind: 'missing_cost', severity: 'medium', product_id: null, product_name: null, monthly: 0, cash: 0, suggested_price: null,
       title: `${plural(missingCost.length, 'product')} with no cost price`,
+      short: 'Add what you pay to check them',
       detail: `They brought in ${m(rev * perMonth)} a month, but without what you pay per item we can't tell if they make or lose money. ${missingCost.slice(0, 3).map((r) => r.p.name).join(', ')}${missingCost.length > 3 ? '…' : ''}`,
-      fix: 'Add the costs (Account → Stock counts & costs → Costs). It takes a minute and this check gets sharper.',
+      fix: 'Add what you pay per item. It takes a minute and this check gets sharper.',
     });
   }
 
@@ -206,7 +217,8 @@ export function findLeaks(f: Facts, freeLimit: number | null = null): LeakReport
     out.push({
       id: `${kind}:rest`, kind, severity: 'low', product_id: null, product_name: null, suggested_price: null,
       monthly: rest.reduce((x, l) => x + l.monthly, 0), cash,
-      title: kind === 'dead_stock' ? `${m(cash)} in ${rest.length} more slow products` : `${rest.length} more products with far more stock than sells`,
+      short: kind === 'dead_stock' ? 'Smaller amounts. Clear them together' : 'Pause reordering them',
+      title: kind === 'dead_stock' ? `${rest.length} more slow products` : `${rest.length} more products with far more stock than sells`,
       detail: kind === 'dead_stock' ? `Smaller amounts each, but together they hold ${m(cash)}: ${rest.slice(0, 4).map((l) => l.product_name).join(', ')}…` : `About ${m(cash)} of stock that won't sell for 3 months or more: ${rest.slice(0, 4).map((l) => l.product_name).join(', ')}…`,
       fix: kind === 'dead_stock' ? 'Put them in a clearance section or a “2 for” deal, and don’t reorder them. The Stock tab lists every product with its last sale.' : 'Pause reordering them and use them in bundles.',
     });

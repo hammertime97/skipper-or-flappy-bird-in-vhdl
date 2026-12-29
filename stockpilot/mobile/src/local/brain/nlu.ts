@@ -92,18 +92,65 @@ export function parsePeriods(t: string, now: number): Period[] {
     re.lastIndex = 0;
     while ((m = re.exec(t))) fn(m);
   }
+  // Exact days and ranges: "5 November", "Nov 5, 2025", "Oct 1 to 15", "between Oct 1 and Nov 5", "since March 3".
+  const MON = '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+  const dayOf = (mon: string, day: string, year?: string): number | null => {
+    const mi = MONTHS.findIndex((x) => x.startsWith(mon.slice(0, 3))), dd = Number(day);
+    let at = Date.UTC(year ? Number(year) : y, mi, dd);
+    if (!year && at > now) at = Date.UTC(y - 1, mi, dd);
+    return dd >= 1 && dd <= 31 && new Date(at).getUTCMonth() === mi ? at : null;
+  };
+  const dl = (at: number) => new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC', ...(new Date(at).getUTCFullYear() === y ? {} : { year: 'numeric' }) });
+  const range = (at: number, a: number, b: number) => add(at, Math.min(a, b), Math.max(a, b) + DAY, `from ${dl(Math.min(a, b))} to ${dl(Math.max(a, b))}`);
+  let rest = t;
+  const eat = (re: RegExp, fn: (m: RegExpExecArray) => boolean) => {
+    rest = rest.replace(re, (...args) => {
+      const at = args.find((x, i) => i > 0 && typeof x === 'number') as number, g = args.slice(0, args.indexOf(at)) as unknown as RegExpExecArray;
+      g.index = at;
+      return fn(g) ? ' '.repeat(String(args[0]).length) : String(args[0]);
+    });
+  };
+  const ORD = '(\\d{1,2})(?:st|nd|rd|th)?', TO = '\\s*(?:-|–|to|until|till|and|through)\\s*';
+  eat(new RegExp(`\\b${ORD}${TO}${ORD}(?: of)? ${MON}\\b`, 'g'), (g) => { const a = dayOf(g[3], g[1]), b = dayOf(g[3], g[2]); if (a == null || b == null) return false; range(g.index, a, b); return true; });
+  eat(new RegExp(`\\b${MON} ${ORD}${TO}${ORD}\\b(?! ${MON})`, 'g'), (g) => { const a = dayOf(g[1], g[2]), b = dayOf(g[1], g[3]); if (a == null || b == null) return false; range(g.index, a, b); return true; });
+  const days: { at: number; end: number; day: number }[] = [];
+  const oneDay = (g: RegExpExecArray, day: number | null) => { if (day == null || day > now) return false; days.push({ at: g.index, end: g.index + g[0].length, day }); return true; };
+  eat(/\b(20\d\d)-(\d\d)-(\d\d)\b/g, (g) => oneDay(g, dayOf(MONTHS[Number(g[2]) - 1] ?? 'x', g[3], g[1])));
+  eat(new RegExp(`\\b${ORD}(?: of)? ${MON}(?:,? (20\\d\\d))?\\b`, 'g'), (g) => oneDay(g, dayOf(g[2], g[1], g[3])));
+  eat(new RegExp(`\\b${MON} ${ORD}(?:,? (20\\d\\d))?\\b(?! (?:products|items|sellers|best|days|weeks|orders))`, 'g'), (g) => oneDay(g, dayOf(g[1], g[2], g[3])));
+  days.sort((a, b) => a.at - b.at);
+  for (let i = 0; i < days.length; i++) {
+    const a = days[i], b = days[i + 1], before = t.slice(0, a.at);
+    if (b && /^\s*(-|–|to|until|till|through|and)\s*$/.test(t.slice(a.end, b.at)) && !/\bcompar|\bvs\b/.test(t)) {
+      range(a.at, a.day, b.day);
+      i++;
+    } else if (/\b(since|from|after)\s*$/.test(before) || /^\s*(-|–|to|until|till|through)\s*(now|today|date)\b/.test(t.slice(a.end))) add(a.at, a.day, now, `since ${dl(a.day)}`);
+    else add(a.at, a.day, a.day + DAY, `on ${dl(a.day)}`);
+  }
+  // "last weekend", "on Monday", "last Friday": the most recent one that's over.
+  eat(/\b(last|this|the|over the|at the) weekend\b/g, (g) => {
+    const wd = (new Date(today).getUTCDay() + 6) % 7, sat = today - ((wd - 5 + 7) % 7) * DAY, from = wd === 5 || (wd === 6 && g[1] === 'last') ? sat - 7 * DAY : sat;
+    add(g.index, from, from + 2 * DAY, g[1] === 'this' && wd >= 5 ? 'this weekend' : 'last weekend');
+    return true;
+  });
+  eat(/(?<!black |cyber |best |worst )\b(?:(?:on|last|this)\s+)?(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/g, (g) => {
+    const want = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'].indexOf(g[1]), back = (new Date(today).getUTCDay() - want + 7) % 7 || 7;
+    add(g.index, today - back * DAY, today - (back - 1) * DAY, `on ${dl(today - back * DAY)}`);
+    return true;
+  });
   // Month names: "October", "in oct 2025". "may" only counts with a hint ("in may", "may 2026").
   MONTH_RE.lastIndex = 0;
-  while ((m = MONTH_RE.exec(t))) {
+  while ((m = MONTH_RE.exec(rest))) {
     const word = m[1];
-    if (word === 'may' && !m[2] && !/\b(in|during|for|of|since|from|vs|versus|and|than|compare[ds]?) may\b|\bmay (vs|versus|and|compared)\b/.test(t)) continue;
+    if (word === 'may' && !m[2] && !/\b(in|during|for|of|since|from|vs|versus|and|than|compare[ds]?) may\b|\bmay('s)? (vs|versus|and|compared|sales|revenue|profits?|orders|numbers|results)\b/.test(t)) continue;
     if (word === 'mar' && !m[2] && !/\b(in|during|for|of|vs) mar\b/.test(t)) continue;
     const mi = MONTHS.findIndex((x) => x.startsWith(word.slice(0, 3)));
     let yr = m[2] ? Number(m[2]) : y;
     if (!m[2] && mi > mo) yr = y - 1; // "October" in February means last October
     const from = monthStart(yr, mi);
     if (from > now) continue;
-    add(m.index, from, monthStart(yr, mi + 1), fmtMonth(yr, mi, now) + (yr === y && mi === mo ? ' so far' : ''));
+    if (/\bsince\s*$/.test(rest.slice(0, m.index))) add(m.index, from, now, `since ${fmtMonth(yr, mi, now)}`);
+    else add(m.index, from, monthStart(yr, mi + 1), fmtMonth(yr, mi, now) + (yr === y && mi === mo ? ' so far' : ''));
   }
   return found.sort((a, b) => a.at - b.at).map((f) => f.p).filter((p, i, a) => a.findIndex((x) => x.from === p.from && x.to === p.to) === i);
 }
@@ -133,6 +180,7 @@ export function previousPeriod(p: Period, now: number): Period {
     const qi = Number(q[1]) - 2, yr = Number(q[2]) - (qi < 0 ? 1 : 0), qs = (qi + 4) % 4;
     return { from: Date.UTC(yr, qs * 3, 1), to: p.from, label: `Q${qs + 1} ${yr}` };
   }
+  if (/^(on |(last|this) weekend)/.test(p.label)) return { from: p.from - 7 * DAY, to: p.to - 7 * DAY, label: /weekend/.test(p.label) ? 'the weekend before' : 'the same day a week before' };
   const days = Math.round(len / DAY);
   return { from: p.from - len, to: p.from, label: days === 1 ? 'the day before' : `the ${days} days before` };
 }
@@ -143,7 +191,7 @@ export function parseMetric(t: string): Metric | null {
   if (/\b(average order|aov|basket|per order|order value)\b/.test(t)) return 'aov';
   if (/\bmargins?\b|\bmark-?up\b/.test(t)) return 'margin';
   if (/\b(fees?|commission|charges)\b/.test(t)) return 'fees';
-  if (/\bprofit|\bearn|\bnet\b|\bmake money|\bmade money|\bclear(ed)?\b.*\bafter\b|\btake home|\bkeep\b/.test(t)) return 'profit';
+  if (/\bmaking (any |good )?money|\bmoney am i making|\bprofit|\bearn|\bnet\b|\bmake money|\bmade money|\bclear(ed)?\b.*\bafter\b|\btake home|\bkeep\b/.test(t)) return 'profit';
   if (/\bhow many (orders|customers|buyers|transactions)|\borders?\b(?! more)|\bcustomers\b|\btransactions\b/.test(t) && !/\b(re)?order (more|now|today|by)\b|\bshould i (re)?order\b|\bwhat to order\b/.test(t)) return 'orders';
   if (/\bhow many\b|\bunits?\b|\bitems?\b|\bpieces\b|\bquantity\b|\bvolume\b|\bsold\b(?! for)/.test(t)) return 'units';
   if (/\brevenue|\bsales\b|\bturnover|\btakings|\bincome|\bgross\b|\bmade\b|\bmake\b|\bsell(ing)? for|\bhow much\b|\bmoney\b/.test(t)) return 'revenue';
@@ -191,6 +239,11 @@ const STOP = new Set(
     .split(' '),
 );
 
+// Everyday words that look like a typo of a product word ("making" is not "baking").
+const EVERYDAY = new Set(('making makes taking takes coming thing things think where there these those other about again after before start stop spend spent spending worth right ' +
+  'growing dying arrive arrived arrives deliver delivery deliveries expensive cheap cheaper cheapest customer customers business really still left after today forecast ' +
+  'advert adverts advertising afford fastest slowest faster slower friday monday tuesday wednesday thursday saturday sunday weekend between really found below above under').split(' '));
+
 const stem = (w: string) => w.replace(/'s$/, '').replace(/(ies)$/, 'y').replace(/(ches|shes|sses|xes)$/, (s) => s.slice(0, -2)).replace(/([^s])s$/, '$1');
 
 function tokens(s: string): string[] {
@@ -202,9 +255,10 @@ function tokens(s: string): string[] {
     .map(stem);
 }
 
-/** Edit distance up to 1 (one typo) for words of 5+ letters. */
+/** One typo at most, in words of 5+ letters that start the same. */
 function close(a: string, b: string): boolean {
   if (a === b) return true;
+  if (a[0] !== b[0] || EVERYDAY.has(a) || EVERYDAY.has(b) || STOP.has(a) || STOP.has(b)) return false;
   if (a.length < 5 || b.length < 5 || Math.abs(a.length - b.length) > 1) return false;
   let i = 0, j = 0, edits = 0;
   while (i < a.length && j < b.length) {
@@ -242,7 +296,7 @@ export class Matcher {
   private queryWords(text: string): string[] {
     const out: string[] = [];
     for (const w of tokens(text)) {
-      if (STOP.has(w) || /^\d+$/.test(w)) continue;
+      if (STOP.has(w) || EVERYDAY.has(w) || /^\d+$/.test(w)) continue;
       if (this.idf.has(w)) out.push(w);
       else {
         const fix = this.vocab.find((v) => close(v, w));
@@ -346,6 +400,6 @@ export class Matcher {
 
 /** "in October", but "the last 30 days", "this week so far", "yesterday" as they are. */
 export function inP(p: Period): string {
-  return /^(the |this |last |today|yesterday|all time|\d{4} so far)/.test(p.label) ? p.label : `in ${p.label}`;
+  return /^(the |this |last |from |on |since |today|yesterday|all time|\d{4} so far)/.test(p.label) ? p.label : `in ${p.label}`;
 }
 export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

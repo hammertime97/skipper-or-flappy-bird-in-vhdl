@@ -82,7 +82,7 @@ class Forecast:
 
 @dataclass
 class StockPlan:
-    status: str  # out_of_stock | reorder_now | low | healthy | overstock | dead_stock | no_demand | stock_unknown
+    status: str  # out_of_stock | reorder_now | low | on_the_way | healthy | overstock | dead_stock | no_demand | stock_unknown
     weeks_of_cover: float | None  # None = infinite (no demand) or unknown
     stockout_in_days: int | None  # None = not within the planning horizon
     stockout_date: str | None
@@ -468,6 +468,12 @@ def plan_stock(
     else:
         status, reason = "healthy", "Stock covers expected sales."
         reorder = 0
+
+    # An order already placed covers (nearly all of) the need: nothing to do but wait for it.
+    if status in ("out_of_stock", "reorder_now", "low") and incoming > 0 and stock + incoming >= 0.75 * target:
+        reason = (f"Sold out, but {incoming} are on the way." if stock <= 0
+                  else f"{incoming} on the way. What you have lasts about {stockout_days} days.")
+        status, reorder = "on_the_way", 0
 
     if fulfilment == "dropship":
         notes.append("Dropship item: the stock figure is your supplier's. Check they can cover this amount.")
