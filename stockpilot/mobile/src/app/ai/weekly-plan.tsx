@@ -1,3 +1,4 @@
+import { EmptyStore } from '@/components/empty-store';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Pressable } from 'react-native';
@@ -53,7 +54,8 @@ export default function WeeklyPlan() {
     <Screen edges={[]} refreshing={smart.refreshing} onRefresh={smart.refresh}>
       {smart.loading ? <Loading /> : null}
       {smart.error ? <ErrorBox error={smart.error} onRetry={smart.refresh} /> : null}
-      {plan ? (
+      {plan?.products === 0 ? <EmptyStore body="Import your sales, and we write your plan." /> : null}
+      {plan && plan.products !== 0 ? (
         <>
           <Card style={{ gap: Spacing.sm }}>
             <T kind="heading">{urgent > 1 ? `Order ${count(urgent, 'product')} first` : plan.headline}</T>

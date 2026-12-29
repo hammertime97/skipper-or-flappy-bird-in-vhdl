@@ -49,13 +49,17 @@ Every screen works instantly with no AI request, on every plan. AI adds a second
 | **Profit leak finder** | Where money quietly slips away, in money per month: selling below cost after fees, thin margins, discounts left running, missed sales from sell-outs or stock that runs out before new stock can arrive, a channel that keeps less per sale, cash stuck in slow or excess stock, and products with no cost price. Each with the fix and a suggested price. Free shows the top 3; Pro shows them all. |
 | **Smart alerts** | What needs the seller today (sold out, order today, sudden drops or spikes in a product's sales, big shopping days coming), on Home and in Alerts. Optional phone notifications scheduled on the phone itself, with no server: a Monday digest and a reminder on the morning each supplier order is due. |
 | **Weekly Plan** | A prioritised to-do list from the numbers: what to reorder and the **last day to order** so stock arrives before it runs out, what to push, what to clear (with a bundle partner and the lowest price that still covers cost and fees), and which big shopping event to prepare for. Shareable in one tap. |
-| **Supplier orders** | Everything that needs reordering, grouped by supplier, with the order message written ("I'd like to place an order: 62 × …") and sent through the phone's share sheet (WhatsApp, email, text). |
+| **Supplier orders** | Everything that needs reordering, grouped by supplier, with the order message written ("I'd like to place an order: 62 × …") and sent through the phone's share sheet (WhatsApp, email, text). Quantities can be changed. "I've ordered this" moves the order to **On the way** (no more reorder reminders for it, late deliveries are flagged), and "It arrived" adds it to the stock. |
+| **Money report** | What's really left each month: sales minus platform fees, products, and the ads, shipping and other costs the seller types in. By channel, with a month-by-month chart. Free shows 2 months, Pro a year. |
+| **Stock that updates itself** | Sales imported after a stock count come off that count, so nobody has to recount. A sale recorded by mistake can be undone. |
+| **Try another price** | On every product: what a new price leaves per sale after cost and the product's real fee rate, and how many sales could be lost before earning less. |
+| **Backup and restore** | One file with the whole store, saved through the share sheet, and restored on any phone. |
 | **Your money makers** | 80/20 view: the few products that make most of the profit (after cost and fees), and any product that loses money. |
 | **Bought together** | Pairs of products customers buy in the same order, more often than chance. Use them for bundles and cross-selling. |
-| **Profit & ads calculator** | Profit per sale after product cost, shipping and the platform's fee; the most you can spend on ads per sale; break-even ROAS; and the price for a 30% margin. |
+| **Profit calculator** | Profit per sale after product cost, shipping and the platform's fee; the most you can spend on ads per sale; break-even ROAS; and the price for a 30% margin. |
 | **Trends library** | Researched trending products for 9 niches (pets, kitchen, beauty, fitness, tech, jewelry, home decor, baby, car & outdoor) with momentum, competition, what the data shows, what to search for on supplier sites, and a source link. The seller's niche is matched automatically. "Add to my store" works here too. |
 
-The trends library was researched on 27 Oct 2026 (`backend/app/trend_library.py`) and needs refreshing every month or two. Sales figures in it come from third-party trackers, which estimate, so the app presents them as signals to check.
+Seasonal entries (and the "next big season" card) carry an `until` date and disappear by themselves; the Coming up list of selling days is worked out on the phone. The trends library was researched on 27 Oct 2026 (`backend/app/trend_library.py`) and needs refreshing every month or two. Sales figures in it come from third-party trackers, which estimate, so the app presents them as signals to check.
 
 **On-phone mode (the default).** A build without `EXPO_PUBLIC_API_URL` opens straight into on-phone mode: every screen above runs on the device, offline, with the data stored only on the phone. It uses the same engine as the web preview, which gives the same results as the server. With a server configured, sellers can choose "Start on this phone" or create an account.
 
@@ -91,9 +95,10 @@ AI runs on StockPilot's own servers with StockPilot's API key, so sellers never 
 |---|---|---|
 | Products tracked: forecasts, reorder dates, weekly plan, supplier orders (best sellers first) | 200 | 600 |
 | Profit leak finder | Top 3 | All |
+| Money report | 2 months | 1 year |
 | Your money makers and Bought together | – | ✓ |
 | Export orders, forecasts and stock to a spreadsheet | – | ✓ |
-| Ask StockPilot, smart alerts, Monday digest | ✓ | ✓ |
+| Ask StockPilot, smart alerts, Monday digest, order tracking, backups | ✓ | ✓ |
 | Imports, dashboard, trends, calculator, Product Check, listing drafts | ✓ | ✓ |
 | AI requests a month (only with the server) | 3 | 400 |
 

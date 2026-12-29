@@ -98,6 +98,8 @@ export interface StockPlan {
 }
 
 export interface ProductDetail extends Product {
+  /** The store's average fee rate, for a product with no sales of its own yet. */
+  store_fee_rate?: number | null;
   weekly_units: number[];
   locked: boolean;
   forecast?: Forecast;
@@ -401,6 +403,8 @@ export interface SmartPlan {
   made_by: 'numbers';
   store_forecast: ForecastResponse['store'];
   events: ShoppingEvent[];
+  /** How many products it looked at. */
+  products?: number;
   /** Products beyond the plan's limit, not covered by the plan. */
   locked_count?: number;
 }
@@ -414,13 +418,17 @@ export interface LibraryItem {
   price_hint?: string;
   supplier_search: string;
   source: string;
+  /** Seasonal: hidden after this day. */
+  until?: string;
 }
 
 export interface TrendLibrary {
   researched_on: string;
   match: string | null;
   niches: { key: string; name: string; keywords: string[]; summary: string; items: LibraryItem[] }[];
-  holiday: { name: string; summary: string; points: { text: string; source: string }[] };
+  holiday: { name: string; summary: string; points: { text: string; source: string }[]; until?: string };
+  /** The next big selling days (worked out on the phone, so never out of date). */
+  events?: { date: string; name: string; markets: string; in_days: number }[];
 }
 
 // ---- On-phone brain (src/local/brain) ----

@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { EmptyStore } from '@/components/empty-store';
 import { ExportButton } from '@/components/export-button';
 import { ProTeaser } from '@/components/insights';
 import { Button, Card, Empty, ErrorBox, Loading, More, Row, Screen, StatTile, T, Tiles } from '@/components/ui';
@@ -49,7 +50,8 @@ export default function ProfitLeaks() {
     <Screen edges={[]} refreshing={refreshing} onRefresh={refresh}>
       {loading ? <Loading /> : null}
       {error ? <ErrorBox error={error} onRetry={refresh} /> : null}
-      {data && data.count === 0 ? <Empty title="No leaks found ✓" body="Your prices cover cost and fees, and stock is moving. Check again after your next import." /> : null}
+      {data && data.products === 0 ? <EmptyStore body="Import your sales and see where money slips away." /> : null}
+      {data && data.products > 0 && data.count === 0 ? <Empty title="No leaks found ✓" body="Your prices cover cost and fees, and stock is moving. Check again after your next import." /> : null}
       {data && data.count > 0 ? (
         <>
           <Tiles>

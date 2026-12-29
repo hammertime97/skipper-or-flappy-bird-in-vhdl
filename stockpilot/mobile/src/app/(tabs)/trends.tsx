@@ -3,13 +3,13 @@ import { useState } from 'react';
 import { Linking, View } from 'react-native';
 
 import { KV, Sources, Working } from '@/components/ai-bits';
-import { Badge, Bullets, Button, Card, Chips, ErrorBox, Input, More, Row, Screen, Section, T } from '@/components/ui';
+import { Badge, Bullets, Button, Card, Chips, ErrorBox, Input, ListCard, ListRow, More, Row, Screen, Section, T } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useAiRun } from '@/hooks/use-ai';
 import { useApi } from '@/hooks/use-api';
 import { api, ApiError, SERVER_ENABLED } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
-import { ago, money } from '@/lib/format';
+import { ago, count, money, shortDate, today } from '@/lib/format';
 import type { LibraryItem, Product, TrendingProduct, TrendLibrary, TrendReport } from '@/lib/types';
 
 const MOMENTUM = { exploding: '🚀 Exploding', rising: '▲ Rising', steady: '→ Steady' };
@@ -179,6 +179,8 @@ export default function TrendsScreen() {
   );
 }
 
+const dayBefore = (iso: string, days: number) => new Date(Date.parse(`${iso}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10);
+
 const priceFromHint = (h?: string) => {
   const m = (h ?? '').match(/(\d+(?:\.\d+)?)/);
   return m ? Number(m[1]) : undefined;
@@ -191,6 +193,7 @@ function Library({ lib, have, onAdd }: { lib: TrendLibrary; have: (name: string)
   const niche = lib.niches.find((n) => n.key === key) ?? lib.niches[0];
   const ordered = [...lib.niches].sort((a, b) => Number(b.key === lib.match) - Number(a.key === lib.match));
   const researched = new Date(`${lib.researched_on}T12:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+  const over = !!lib.holiday.until && lib.holiday.until < today();
   const host = (u: string) => u.replace(/^https?:\/\/(www\.)?/, '').split('/')[0];
   return (
     <>
@@ -231,23 +234,42 @@ function Library({ lib, have, onAdd }: { lib: TrendLibrary; have: (name: string)
           </Row>
         </Card>
       ))}
-      <Section title={lib.holiday.name}>
-        <Card style={{ gap: Spacing.sm }}>
-          <T>{lib.holiday.summary}</T>
-          <More label="What the numbers say">
-            <View style={{ gap: Spacing.sm }}>
-              {lib.holiday.points.map((p) => (
-                <T key={p.text} kind="secondary">
-                  • {p.text}{' '}
-                  <T kind="muted" style={{ textDecorationLine: 'underline' }} onPress={() => Linking.openURL(p.source)}>
-                    {host(p.source)} ↗
-                  </T>
-                </T>
+      {lib.events?.length || !over ? (
+        <Section title="Coming up">
+          {lib.events?.length ? (
+            <ListCard>
+              {lib.events.map((e, i) => (
+                <ListRow
+                  key={e.date + e.name}
+                  first={i === 0}
+                  title={e.name}
+                  body={e.in_days > 42 ? `Order your stock by ${shortDate(dayBefore(e.date, 42))}` : 'Time to have your stock and ads ready'}
+                  right={shortDate(e.date)}
+                  rightNote={e.in_days === 0 ? 'today' : `in ${count(e.in_days, 'day')}`}
+                />
               ))}
-            </View>
-          </More>
-        </Card>
-      </Section>
+            </ListCard>
+          ) : null}
+          {over ? null : (
+            <Card style={{ gap: Spacing.sm }}>
+              <T kind="heading">{lib.holiday.name}</T>
+              <T>{lib.holiday.summary}</T>
+              <More label="What the numbers say">
+                <View style={{ gap: Spacing.sm }}>
+                  {lib.holiday.points.map((p) => (
+                    <T key={p.text} kind="secondary">
+                      • {p.text}{' '}
+                      <T kind="muted" style={{ textDecorationLine: 'underline' }} onPress={() => Linking.openURL(p.source)}>
+                        {host(p.source)} ↗
+                      </T>
+                    </T>
+                  ))}
+                </View>
+              </More>
+            </Card>
+          )}
+        </Section>
+      ) : null}
     </>
   );
 }

@@ -144,3 +144,16 @@ def test_unconfirmed_uploads_are_deleted_after_a_day(client, auth):
     new = _upload(client, h, "a.csv", b"Date,Product,Qty\n2026-10-01,A,1\n").json()["job_id"]
     with Session(engine) as s:
         assert s.get(ImportJob, old) is None and s.get(ImportJob, new) is not None
+
+
+def test_cost_category_and_supplier_in_a_sales_sheet_fill_what_is_empty(client, auth):
+    h, _ = auth
+    rows = b"Date,Product,Qty,Price,Cost,Category,Supplier\n2026-05-01,Mug,1,12,4.00,Kitchen,Acme\n2026-05-03,Mug,2,12,4.50,,\n"
+    body, _ = _import(client, h, "sales.csv", rows)
+    assert "Cost per item" in [r["label"] for r in body["sheets"][0]["reads"]]
+    mug = client.get("/products", headers=h).json()[0]
+    assert (mug["cost_price"], mug["category"], mug["supplier"]) == (4.5, "Kitchen", "Acme")
+    # What the seller typed later stays.
+    client.patch(f"/products/{mug['id']}", headers=h, json={"cost_price": 5})
+    _import(client, h, "sales.csv", rows)
+    assert client.get("/products", headers=h).json()[0]["cost_price"] == 5

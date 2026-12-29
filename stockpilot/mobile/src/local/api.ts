@@ -83,7 +83,7 @@ const needsServer = () =>
     503,
     'needs_server',
   );
-const notFound = () => new ApiError('Not found', 404);
+const notFound = () => new ApiError('This isn’t in your store any more.', 404);
 const iso = (t: number | null | undefined) => (t == null ? null : new Date(t).toISOString());
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
@@ -200,6 +200,19 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
     }
     brain.leaks ??= findLeaks(brain.facts, null);
     return brain as { key: string; facts: Facts; leaks: LeakReport };
+  };
+
+  /** Average share of the price that platforms took over the last 90 days (null without sales). */
+  const storeFeeRate = (now: number): number | null => {
+    const t = E.feeTable(store.user.fees);
+    let revenue = 0, fees = 0;
+    for (const s of store.sales) {
+      if (s.when < now - 90 * DAY || s.when >= now) continue;
+      const f = t[E.channelKey(s.channel)], rev = s.qty * s.price;
+      revenue += rev;
+      if (f) fees += (rev * f.pct) / 100 + f.fixed;
+    }
+    return revenue ? fees / revenue : null;
   };
 
   function productOut(p: LocalProduct, stats?: Record<string, unknown>): Product {
@@ -393,7 +406,7 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
       const locked = p.stage === 'active' && (await forecastsRaw()).items.some((it: { product: LocalProduct; locked: boolean }) => it.locked && it.product.id === p.id);
       const recent = store.sales.map((s, i) => ({ s, i })).filter(({ s }) => s.pid === p.id && s.when < now).sort((a, b) => b.s.when - a.s.when).slice(0, 20);
       const out: ProductDetail = {
-        ...productOut(p, st), weekly_units: history, locked,
+        ...productOut(p, st), weekly_units: history, locked, store_fee_rate: storeFeeRate(now),
         recent_sales: recent.map(({ s, i }) => ({ id: i, manual: (s.order ?? '').startsWith('manual-'), quantity: s.qty, unit_price: s.price, channel: s.channel, sold_at: new Date(s.when).toISOString() })),
       };
       if (!locked) Object.assign(out, { forecast: fc, stock_plan: sp });
@@ -592,7 +605,7 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
       const F = await forecastsRaw(), ins = insightsData();
       const plan = E.smartPlan(F, E.dashboard(store, wallNow()), ins.focus, ins.bundles, store.user.currency || 'USD', new Date(wallNow()).toISOString().slice(0, 10), 1000);
       const ids = new Map(E.activeProducts(store).map((p) => [p.sku, p.id]));
-      return { ...plan, actions: plan.actions.map((a: BriefAction) => ({ ...a, product_id: a.sku ? ids.get(a.sku) : undefined })), store_forecast: F.store, events: F.events, locked_count: F.locked_count };
+      return { ...plan, actions: plan.actions.map((a: BriefAction) => ({ ...a, product_id: a.sku ? ids.get(a.sku) : undefined })), products: F.items.length, store_forecast: F.store, events: F.events, locked_count: F.locked_count };
     },
     trendLibrary: async (): Promise<TrendLibrary> => {
       const lib = await latestTrends(), t = (store.user.niche || '').toLowerCase();
@@ -601,7 +614,10 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
         const score = n.keywords.filter((k) => t.includes(k)).length;
         if (score > best) [match, best] = [n.key, score];
       }
-      return { ...(lib as unknown as Omit<TrendLibrary, 'match'>), match };
+      const full = lib as unknown as Omit<TrendLibrary, 'match'>, day = new Date(wallNow()).toISOString().slice(0, 10);
+      // Seasonal picks disappear once their season is over.
+      const niches = full.niches.map((n) => ({ ...n, items: n.items.filter((it) => !it.until || it.until >= day) })).filter((n) => n.items.length);
+      return { ...full, niches, match, events: E.upcomingEvents(wallNow(), 26).slice(0, 3) };
     },
     seedDemo: async (key = 'ebay') => {
       const { s, tables, shift } = await sampleTables(key);

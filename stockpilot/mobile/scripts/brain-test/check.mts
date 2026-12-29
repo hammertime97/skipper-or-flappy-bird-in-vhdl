@@ -200,6 +200,14 @@ const same = (what: string, got: unknown, want: unknown) => {
   same('stock after an import', mug.stock_qty, 37);
   same('importing the same file twice', [imp().sales_added, mug.stock_qty], [0, 37]);
 
+  // Cost, category and supplier in a sales sheet fill what's empty, and never overwrite what was typed.
+  const rich = [['Date', 'Product', 'Qty', 'Price', 'Cost', 'Category', 'Supplier'], [day(2), 'Lamp', '1', '30', '9', 'Home', 'Lux'], [day(1), 'Lamp', '1', '30', '9.5', '', ''], [day(1), 'Cap', '1', '15', '99', '', '']];
+  const ra = E.analyse(rich as any);
+  E.applyImport(s, [{ a: ra, x: E.extract(rich as any, ra) }], NOW);
+  const lamp = E.findProduct(s, 'LAMP', 'Lamp')!;
+  same('details from a sales sheet', [lamp.cost_price, lamp.category, lamp.supplier, cap.cost_price], [9.5, 'Home', 'Lux', 4]);
+  s.sales = s.sales.filter((x: any) => x.pid === mug.id);
+
   setMonthCosts(s, '2026-11', { ads: 10, shipping: -4, other: 0 });
   const r = moneyReport(s, NOW).find((x: any) => x.month === '2026-11')!;
   same('month: sales, products, own costs', [r.revenue, r.product_cost, r.ads, r.shipping], [60, 15, 10, 0]);

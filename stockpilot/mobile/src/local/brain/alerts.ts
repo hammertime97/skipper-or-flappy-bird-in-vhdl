@@ -31,6 +31,8 @@ export interface AlertReport {
   counts: Record<Severity, number>;
   digest: { title: string; body: string };
   reminders: Reminder[];
+  /** How many products were checked. */
+  products: number;
 }
 
 const BIG = new Set(['Black Friday', 'Cyber Monday', 'Christmas', "Valentine's Day", "Mother's Day (UK)", "Mother's Day (US)", "Father's Day (US & UK)", "Singles' Day (11.11)", 'Boxing Day']);
@@ -203,5 +205,5 @@ export function findAlerts(f: Facts, leaks: LeakReport | null): AlertReport {
     reminders.push({ date: due, title: `Your order from ${o.supplier} is due today`, body: 'Did it arrive? Tap “It arrived” and your stock updates itself.' });
   }
 
-  return { items: out, counts, digest, reminders };
+  return { items: out, counts, digest, reminders, products: f.products.length };
 }

@@ -45,6 +45,10 @@ export default function DashboardScreen() {
   const [seeding, setSeeding] = useState(false);
   const cur = data?.currency ?? user?.currency ?? 'USD';
 
+  const sellers = (data?.top_sellers ?? []).filter((p) => (p.units_30d ?? 0) > 0);
+  // Any sale in the last two months (the 30 days before give the comparison).
+  const started = !!data && (data.kpis['30d'].revenue > 0 || data.kpis['30d'].change.revenue !== null);
+
   const seed = async () => {
     setSeeding(true);
     try {
@@ -97,9 +101,19 @@ export default function DashboardScreen() {
 
       {data && data.inventory.skus > 0 ? (
         <>
-          <Results data={data} cur={cur} />
+          {started ? (
+            <Results data={data} cur={cur} />
+          ) : (
+            <Card style={{ gap: Spacing.sm }}>
+              <T kind="heading">Now add your sales</T>
+              <T kind="secondary">Then you see your profit, what to order and when.</T>
+              <Button title="Import my sales" onPress={() => router.push('/import')} />
+            </Card>
+          )}
           <AskBar />
+          {started || data.todo.length || alerts.data?.items.length ? (
           <Attention data={data} report={alerts.data} leaks={leaks.data} orders={onTheWay.data ?? []} cur={cur} ready={!local || !!alerts.data} />
+          ) : null}
           {offerNotify ? (
             <Card style={{ gap: Spacing.sm }}>
               <T style={{ fontWeight: '700' }}>Want a nudge when something needs you?</T>
@@ -111,6 +125,7 @@ export default function DashboardScreen() {
             </Card>
           ) : null}
 
+          {started ? (
           <Card style={{ gap: Spacing.xs }}>
             <T kind="heading">Sales, last 30 days</T>
             <BarChart
@@ -119,10 +134,12 @@ export default function DashboardScreen() {
               hint="Touch a bar to see the day"
             />
           </Card>
+          ) : null}
 
+          {sellers.length ? (
           <Section title="Best sellers this month">
             <ListCard>
-              {data.top_sellers.map((p, i) => (
+              {sellers.map((p, i) => (
                 <ListRow
                   key={p.id}
                   first={i === 0}
@@ -134,6 +151,7 @@ export default function DashboardScreen() {
               ))}
             </ListCard>
           </Section>
+          ) : null}
 
           <ListCard>
             <ListRow first icon="list" title="This week’s plan" body="What to order, push and clear" onPress={() => router.push('/ai/weekly-plan')} />

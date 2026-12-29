@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { EmptyStore } from '@/components/empty-store';
 import { ExportButton } from '@/components/export-button';
 import { Badge, Button, Card, Empty, ErrorBox, Input, ListCard, ListRow, Loading, More, Row, Screen, Section, T } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -37,7 +38,7 @@ export default function SupplierOrders() {
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<Error | null>(null);
   const [allGroups, setAllGroups] = useState(false);
-  const [done, setDone] = useState<string | null>(null);
+  const [done, setDone] = useState<{ text: string } | null>(null);
   const refreshAll = () => Promise.all([refresh(), open.refresh()]);
 
   const groups: Group[] = [];
@@ -72,7 +73,7 @@ export default function SupplierOrders() {
     try {
       await fn();
       await refreshAll();
-      setDone(note);
+      setDone({ text: note });
     } catch (e) {
       setActionError(e as Error);
     } finally {
@@ -90,11 +91,11 @@ export default function SupplierOrders() {
     );
 
   return (
-    <Screen edges={[]} refreshing={refreshing} onRefresh={refreshAll}>
+    <Screen edges={[]} refreshing={refreshing} onRefresh={refreshAll} topWhen={actionError ?? done}>
       {loading ? <Loading /> : null}
       {error ? <ErrorBox error={error} onRetry={refresh} /> : null}
       {actionError ? <ErrorBox error={actionError} /> : null}
-      {done ? <Badge text={`✓ ${done}`} tone="good" /> : null}
+      {done ? <Badge text={`✓ ${done.text}`} tone="good" /> : null}
 
       {open.data?.length ? (
         <Section title="On the way">
@@ -118,7 +119,8 @@ export default function SupplierOrders() {
         </Section>
       ) : null}
 
-      {data && !groups.length ? (
+      {data && !data.items.length ? <EmptyStore body="Import your sales, and your supplier orders write themselves." /> : null}
+      {data && data.items.length > 0 && !groups.length ? (
         <Empty title="Nothing to order right now ✓" body={open.data?.length ? 'What’s on the way covers your expected sales.' : 'Your stock covers your expected sales. Orders show up here when something runs low.'} />
       ) : null}
       {groups.length ? (

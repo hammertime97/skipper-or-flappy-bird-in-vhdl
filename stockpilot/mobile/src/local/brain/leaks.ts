@@ -3,7 +3,7 @@
  * Everything is worked out from the seller's own sales, costs, fees and stock.
  */
 import { DAY, Facts, fmtMoney, fmtNum, fmtPct, perWeek, plural } from './facts';
-import type { LocalProduct } from '../engine';
+import { Engine as E, type LocalProduct } from '../engine';
 
 export type LeakKind = 'loss' | 'thin_margin' | 'price_slip' | 'stockout' | 'runs_out_early' | 'channel_gap' | 'dead_stock' | 'overstock' | 'missing_cost';
 
@@ -35,6 +35,8 @@ export interface LeakReport {
   locked_count: number;
   headline: string;
   how: string;
+  /** How many products were checked. */
+  products: number;
 }
 
 const TARGET_MARGIN = 0.25; // what a "fix" price aims for, after fees
@@ -169,6 +171,7 @@ export function findLeaks(f: Facts, freeLimit: number | null = null): LeakReport
     const last = f.lastSoldAt(p.id), idle = last == null ? null : (now - last) / DAY;
     const it = f.fc.get(p.id), fc = it?.forecast;
     if (last == null || idle! >= 60) {
+      if (E.justAdded(p, last != null, now)) continue;
       const cash = p.stock_qty * p.cost_price;
       if (cash < 20) continue;
       const floor = priceFor(p.cost_price, storeFee, 0);
@@ -232,6 +235,7 @@ export function findLeaks(f: Facts, freeLimit: number | null = null): LeakReport
     ? 'No profit leaks found. Prices cover cost and fees, and stock is moving.'
     : `About ${m(monthly)} a month is slipping away${cash > 0 ? `, and ${m(cash)} is stuck in stock` : ''}. Fix the top ${Math.min(3, out.length)} first.`;
   return {
+    products: f.products.length,
     monthly_total: monthly, cash_total: cash, count: out.length, items: shown, locked_count: out.length - shown.length, headline,
     how: `Checked ${plural(f.products.length, 'product')} against the last ${Math.round(span)} days of sales: the price each one really sold for, what you pay, and the fee each channel takes. Missed sales use the forecast. Stuck stock is costed at ${fmtPct(HOLDING)} of its value a month (storage plus the cash it holds).`,
   };

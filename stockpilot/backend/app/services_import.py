@@ -223,6 +223,16 @@ def _apply_orders(cat: _Catalogue, x: importer.Extracted, platform: str) -> tupl
         existing.add(o.import_key)
         added += 1
         units += o.quantity
+    # Details from a sales sheet only fill what's still empty; they never overwrite what the seller typed.
+    for key, d in x.details.items():
+        p = cat.find(key, d.name)
+        if p is None:
+            continue
+        if d.cost is not None and p.cost_price <= 0:
+            p.cost_price = d.cost
+        p.category = p.category or d.category
+        p.supplier = p.supplier or d.supplier
+        session.add(p)
     return added, dupes, units
 
 

@@ -313,7 +313,7 @@ export function ask(question: string, f: Facts, prev: AskContext | null, tools: 
     }
     case 'dead': {
       const since = now - 30 * DAY, sold = f.aggBy(since, now, (s) => s.pid);
-      const dead = f.products.filter((p) => (!ids || ids.has(p.id)) && p.stock_known && p.stock_qty > 0 && !sold.get(p.id)?.units).sort((a, b) => b.stock_qty * b.cost_price - a.stock_qty * a.cost_price);
+      const dead = f.products.filter((p) => (!ids || ids.has(p.id)) && p.stock_known && p.stock_qty > 0 && !sold.get(p.id)?.units && !E.justAdded(p, f.lastSoldAt(p.id) != null, now)).sort((a, b) => b.stock_qty * b.cost_price - a.stock_qty * a.cost_price);
       const over = tracked.filter((it) => it.stock_plan!.status === 'overstock').sort((a, b) => (b.stock_plan!.weeks_of_cover ?? 0) - (a.stock_plan!.weeks_of_cover ?? 0));
       if (!dead.length && !over.length) return A(`Everything${forScope()} with stock has sold in the last 30 days, and nothing is badly overstocked.`, undefined, ['What should I reorder?', 'What are my top 5 products?']);
       const cash = dead.reduce((x, p) => x + p.stock_qty * p.cost_price, 0), fee = f.storeFeeRate();

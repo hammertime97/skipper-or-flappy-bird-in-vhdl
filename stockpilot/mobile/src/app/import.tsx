@@ -124,7 +124,7 @@ export default function ImportScreen() {
       {step === 'guide' && guide ? (
         <>
           <View style={{ gap: 4 }}>
-            <T kind="title">Get your {guide.name} file</T>
+            <T kind="title">{guide.key === 'spreadsheet' ? 'Get your file ready' : `Get your ${guide.name} file`}</T>
             <T kind="secondary">{guide.file_hint}</T>
           </View>
           <Card style={{ gap: Spacing.md }}>

@@ -155,6 +155,7 @@ function WhatToDo({ p, plan, cur }: { p: ProductDetail; plan: StockPlan; cur: st
     : plan.status === 'on_the_way' ? 'Nothing to do: more is on the way'
     : plan.status === 'stock_unknown' ? 'How many do you have?'
     : plan.status === 'dead_stock' ? 'Not selling: bundle it or lower the price'
+    : plan.status === 'no_demand' ? 'No sales yet'
     : plan.status === 'overstock' ? 'Plenty in stock: don’t reorder yet'
     : 'Nothing to do';
   return (
@@ -213,11 +214,10 @@ function ForecastCard({ p, fc, cur }: { p: ProductDetail; fc: Forecast; cur: str
 function Numbers({ p, cur }: { p: ProductDetail; cur: string }) {
   const c = useTheme();
   const [test, setTest] = useState('');
-  // This product's own fee rate from its last 30 days; without sales, the "other" platform rate.
-  const fees = useApi(api.fees);
-  const other = fees.data?.fees.other;
-  const rate = p.revenue_30d && p.fees_30d !== undefined ? p.fees_30d / p.revenue_30d : null;
-  const keep = (at: number) => at - p.cost_price - (rate !== null ? at * rate : (at * (other?.pct ?? 0)) / 100 + (other?.fixed ?? 0));
+  // This product's own fee rate from its last 30 days, else the store's average, else no fee (and we say so).
+  const own = p.revenue_30d && p.fees_30d !== undefined ? p.fees_30d / p.revenue_30d : null;
+  const rate = own ?? p.store_fee_rate ?? null;
+  const keep = (at: number) => at - p.cost_price - at * (rate ?? 0);
   const now = keep(p.sell_price), known = p.cost_price > 0;
   const t = parseNum(test), next = t !== null && t > 0 ? keep(t) : null;
 
@@ -248,7 +248,7 @@ function Numbers({ p, cur }: { p: ProductDetail; cur: string }) {
         <View style={{ gap: Spacing.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border, paddingTop: Spacing.md }}>
           <Input label="Try another price" value={test} onChangeText={setTest} keyboardType="decimal-pad" placeholder={(Math.floor(p.sell_price * 1.1) + 0.99).toFixed(2)} />
           {verdict ? <T style={{ fontWeight: '600', color: next !== null && next <= 0 ? c.critical : c.text }}>{verdict}</T> : null}
-          <T kind="muted">After what you pay and {rate !== null ? `the ${Math.round(rate * 100)}% in fees this product really has` : 'typical fees'}.</T>
+          <T kind="muted">{rate === null ? 'Before platform fees. They come off once you have sales.' : `After what you pay and ${Math.round(rate * 100)}% fees, ${own !== null ? 'this product’s real rate' : 'your store’s average'}.`}</T>
         </View>
       ) : (
         <Button title="Add what you pay for it" kind="secondary" onPress={() => router.push({ pathname: '/product/edit', params: { id: String(p.id) } })} />

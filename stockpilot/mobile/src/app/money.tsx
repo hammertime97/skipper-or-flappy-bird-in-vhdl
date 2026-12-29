@@ -153,13 +153,13 @@ function MonthCard({ r, cur, onSaved }: { r: MonthReport; cur: string; onSaved: 
           <>
             <Row>
               <View style={{ flex: 1 }}>
-                <Input label="Ads" value={form.ads} onChangeText={(v) => setForm({ ...form, ads: v })} keyboardType="decimal-pad" placeholder="0" />
+                <Input label="Ads" value={form.ads} onChangeText={(v) => setForm({ ...form, ads: v })} keyboardType="decimal-pad" placeholder="250" />
               </View>
               <View style={{ flex: 1 }}>
-                <Input label="Shipping" value={form.shipping} onChangeText={(v) => setForm({ ...form, shipping: v })} keyboardType="decimal-pad" placeholder="0" />
+                <Input label="Shipping" value={form.shipping} onChangeText={(v) => setForm({ ...form, shipping: v })} keyboardType="decimal-pad" placeholder="80" />
               </View>
               <View style={{ flex: 1 }}>
-                <Input label="Other" value={form.other} onChangeText={(v) => setForm({ ...form, other: v })} keyboardType="decimal-pad" placeholder="0" />
+                <Input label="Other" value={form.other} onChangeText={(v) => setForm({ ...form, other: v })} keyboardType="decimal-pad" placeholder="20" />
               </View>
             </Row>
             <T kind="muted">Totals for {monthName(r.month)}. Leave out shipping that’s already in your cost per item. Other: apps, packaging, refunds.</T>

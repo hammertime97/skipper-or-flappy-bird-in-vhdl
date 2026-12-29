@@ -262,7 +262,7 @@
   const isFooter = (r) => /record\(s\) downloaded|seller id :|^total\b|^totals\b/.test(r.join(' ').toLowerCase()) && r.filter((c) => c).length <= 3;
 
   function extract(rows, a) {
-    const out = { orders: [], stock: [], skipped_cancelled: 0, skipped_invalid: 0, problems: [], first: null, last: null };
+    const out = { orders: [], stock: [], details: new Map(), skipped_cancelled: 0, skipped_invalid: 0, problems: [], first: null, last: null };
     const body = rows.slice(a.header_row + 1), m = a.mapping;
     const get = (r, role) => (m[role] !== undefined && m[role] < r.length ? String(r[m[role]] ?? '').trim() : '');
     if (a.kind === 'orders') {
@@ -305,6 +305,10 @@
         seen[ident] = (seen[ident] || 0) + 1;
         ident += '#' + seen[ident];
         out.orders.push({ key, sku, name: name || sku, quantity, unit_price: price, when, order_ref: orderRef, channel: channel.toLowerCase(), import_key: ident });
+        // Many sellers keep cost, category and supplier in the same sheet: the newest row of each product counts.
+        const cost = parseNumber(get(r, 'cost')), d = { when, key, name: name || sku, cost: cost !== null && cost > 0 && cost <= MAX_UNIT_PRICE ? cost : null, category: get(r, 'category'), supplier: get(r, 'supplier') };
+        const had = out.details.get(key);
+        if ((d.cost !== null || d.category || d.supplier) && (!had || when >= had.when)) out.details.set(key, { ...d, cost: d.cost ?? had?.cost ?? null, category: d.category || had?.category || '', supplier: d.supplier || had?.supplier || '' });
         if (out.first === null || when < out.first) out.first = when;
         if (out.last === null || when > out.last) out.last = when;
       });
@@ -356,7 +360,8 @@
   }
 
   function describe(a) {
-    return Object.entries(a.mapping).sort((p, q) => p[1] - q[1]).map(([role, idx]) => ({ role, label: CFG.role_labels[role], column: a.columns[idx] }));
+    // A sales list has no use for these two, so don't say we read them.
+    return Object.entries(a.mapping).filter(([role]) => a.kind !== 'orders' || (role !== 'stock' && role !== 'lead_time_days')).sort((p, q) => p[1] - q[1]).map(([role, idx]) => ({ role, label: CFG.role_labels[role], column: a.columns[idx] }));
   }
 
   // ------------------------------------------------------------------ store (services_import + catalogue)
@@ -422,6 +427,14 @@
           p.stock_qty -= take; taken += take;
         }
       }
+    }
+    // Details from a sales sheet only fill what's still empty; they never overwrite what the seller typed.
+    for (const { x } of sheets.filter((s) => s.a.kind === 'orders')) for (const d of x.details.values()) {
+      const p = find(d.key, d.name);
+      if (!p) continue;
+      if (d.cost !== null && p.cost_price <= 0) p.cost_price = d.cost;
+      if (d.category && !p.category) p.category = d.category;
+      if (d.supplier && !p.supplier) p.supplier = d.supplier;
     }
     const active = store.products.filter((p) => p.stage === 'active');
     const lines = [];
@@ -708,7 +721,7 @@
     const top = [...products].sort((a, b) => st[b.id].revenue_30d - st[a.id].revenue_30d).slice(0, 5);
     const low = products.filter((p) => p.stock_known && p.stock_qty > 0 && st[p.id].days_of_stock !== null && st[p.id].days_of_stock <= Math.max(14, p.lead_time_days + 7)).sort((a, b) => st[a.id].days_of_stock - st[b.id].days_of_stock);
     const out = products.filter((p) => p.stock_known && p.stock_qty <= 0 && st[p.id].units_30d > 0);
-    const dead = products.filter((p) => p.stock_qty > 0 && st[p.id].units_30d === 0);
+    const dead = products.filter((p) => p.stock_qty > 0 && st[p.id].units_30d === 0 && !justAdded(p, st[p.id].last_sold_at !== null, now));
     const unknown = products.filter((p) => !p.stock_known), costMissing = products.filter((p) => p.cost_price <= 0 && st[p.id].units_30d > 0);
     const todo = [];
     if (unknown.length) todo.push({ key: 'stock', count: unknown.length, text: `Add stock counts for ${plural(unknown.length, 'product')} to get reorder advice.` });
@@ -751,12 +764,19 @@
     return fc;
   }
 
+  /** Typed in by hand in the last 30 days and not sold yet: new, not "not selling". */
+  const justAdded = (p, sold, now) => !sold && !p.source && p.created_at > now - 30 * DAY;
+  const planFor = (p, fc, sold, now) => {
+    const plan = planStock(fc, p.stock_qty, p.incoming_qty, p.lead_time_days, now, 2, p.fulfilment, p.stock_known);
+    return plan.status === 'dead_stock' && justAdded(p, sold, now) ? { ...plan, status: 'no_demand', reason: 'Just added. Record or import its sales, and we forecast it.' } : plan;
+  };
+
   /** histEnd: where the weekly buckets end (defaults to now; the app uses the end of today so forecasts stay cached all day). */
   function productForecast(store, p, now, horizon = 4, cache = null, pts = null, histEnd = now) {
     pts = pts || store.sales.filter((s) => s.pid === p.id).map((s) => [s.when, s.qty]);
     const history = weeklyBuckets(pts, histEnd, 104);
     const fc = cachedForecast(uncensor(history, p.stock_qty, p.stock_known), horizon, cache);
-    return { history, fc, plan: planStock(fc, p.stock_qty, p.incoming_qty, p.lead_time_days, now, 2, p.fulfilment, p.stock_known) };
+    return { history, fc, plan: planFor(p, fc, pts.length, now) };
   }
 
   function forecasts(store, now, maxProducts = null, horizon = 4, cache = null, histEnd = now) {
@@ -771,7 +791,7 @@
       history.forEach((v, i) => { histTotal[i] += v * p.sell_price; });
       if (!unlocked.has(p.id)) { items.push({ product: p, locked: true }); continue; } // locked: no forecast needed
       const fc = cachedForecast(uncensor(history, p.stock_qty, p.stock_known), horizon, cache);
-      const plan = planStock(fc, p.stock_qty, p.incoming_qty, p.lead_time_days, now, 2, p.fulfilment, p.stock_known);
+      const plan = planFor(p, fc, bySale.has(p.id), now);
       const feeUnit = st[p.id].fee_per_unit ?? p.sell_price * feeRate, unitProfit = p.sell_price - p.cost_price - feeUnit;
       for (let k = 0; k < horizon; k++) { units[k] += fc.weeks[k]; rev[k] += fc.weeks[k] * p.sell_price; prof[k] += fc.weeks[k] * unitProfit; }
       if (p.fulfilment === 'dropship') { /* the supplier holds the stock: nothing to pay up front */ }
@@ -915,5 +935,5 @@
     return { price_for_30pct_margin: priceForMargin(cost, shipping, feePct, feeFixed, ad, 0.3), fees: r2(fee), profit_before_ads: r2(before), profit: r2(profit), margin_pct: price ? Math.round((profit / price) * 1000) / 10 : 0, max_ad_cost_per_sale: r2(Math.max(0, before)), break_even_roas: before > 0 ? r2(price / before) : null };
   }
 
-  root.Engine = { ImportProblem, readTables, analyse, extract, summary, describe, missingFor, requiredRoles, parseDate, parseNumber, newStore, applyImport, addProduct, findProduct, weeklyBuckets, forecastWeekly, planStock, upcomingEvents, feeTable, channelKey, productStats, activeProducts, dashboard, forecasts, productForecast, salesByProduct, rank, focusList, bundles, smartPlan, profitCalc, money, fmtDate, DAY };
+  root.Engine = { ImportProblem, readTables, analyse, extract, summary, describe, missingFor, requiredRoles, parseDate, parseNumber, newStore, applyImport, addProduct, findProduct, weeklyBuckets, forecastWeekly, planStock, upcomingEvents, feeTable, channelKey, productStats, activeProducts, dashboard, forecasts, productForecast, justAdded, salesByProduct, rank, focusList, bundles, smartPlan, profitCalc, money, fmtDate, DAY };
 })(typeof window !== 'undefined' ? window : globalThis);

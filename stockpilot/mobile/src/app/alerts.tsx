@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { AlertCard } from '@/components/alert-card';
+import { EmptyStore } from '@/components/empty-store';
 import { Button, Card, Empty, ErrorBox, Loading, Screen, Section, T } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useApi } from '@/hooks/use-api';
@@ -49,7 +50,8 @@ export default function Alerts() {
     <Screen edges={[]} refreshing={refreshing} onRefresh={refresh}>
       {loading ? <Loading /> : null}
       {error ? <ErrorBox error={error} onRetry={refresh} /> : null}
-      {data && !data.items.length ? <Empty title="All clear ✓" body="Nothing needs you right now." /> : null}
+      {data && !data.products ? <EmptyStore body="Import your sales, and what needs you shows up here." /> : null}
+      {data && data.products > 0 && !data.items.length ? <Empty title="All clear ✓" body="Nothing needs you right now." /> : null}
       {sections.map((x) => (
         <Section key={x.title} title={x.title}>
           {x.items.map((a) => (

@@ -86,6 +86,7 @@ export const Engine = (globalThis as any).Engine as {
   ) => { history: number[]; fc: any; plan: any };
   salesByProduct: (store: LocalStore) => Map<number, [number, number][]>;
   rank: (store: LocalStore, products: LocalProduct[], now: number) => LocalProduct[];
+  justAdded: (p: LocalProduct, sold: boolean, now: number) => boolean;
   upcomingEvents: (now: number, weeks?: number) => any[];
   focusList: (store: LocalStore, products: LocalProduct[], now: number) => any;
   bundles: (store: LocalStore, products: LocalProduct[], now: number) => any;

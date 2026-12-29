@@ -55,9 +55,9 @@ adb shell am start -n "$PKG/.MainActivity" || fail "could not start"
 # No server in this build: the app opens straight into on-phone mode, no sign-in.
 expect "Just look around with a demo store" 90; alive; shot first-open; screen "First open"
 tap "Just look around with a demo store" 6
-expect "This week's plan" 90; alive; seek "Profit after fees"; shot home; screen "Home with demo store"
+expect "Profit after fees" 90; alive; seek "This week’s plan"; shot home; screen "Home with demo store"
 # Smart alerts on Home, and the one-time offer of phone notifications (Android asks for permission).
-seek "Needs your attention"
+to_top "Needs your attention"
 seek "Want a nudge when something needs you?" 2; tap "Turn on" 3
 dump; if python3 "$HERE/ui.py" center "$OUT/ui.xml" "Allow" >/dev/null; then tap "Allow" 2; fi
 shot notifications-on
@@ -65,37 +65,42 @@ tap "Forecast" 6; expect "Next week" 60; alive; shot forecast; screen "Forecast"
 tap "Trends" 4; expect "Trending now" 30; shot trends; screen "Trends"
 tap "Add to my store" 3
 tap "Tools" 3; expect "Ask StockPilot" 30; seek "Supplier orders"; shot tools
-tap "Find my profit leaks" 4; expect "Slipping away a month" 60; alive; shot leaks; screen "Profit leaks"
+tap "Profit leak finder" 4; expect "Slipping away a month" 60; alive; shot leaks; screen "Profit leaks"
 adb shell input keyevent KEYCODE_BACK; sleep 2
-tap "See my alerts" 4; expect "Phone notifications" 60; seek "Turn off notifications"; alive; shot alerts; screen "Alerts"
+tap "Smart alerts" 4; expect "Phone notifications" 60; seek "Turn off notifications"; alive; shot alerts; screen "Alerts"
 adb shell input keyevent KEYCODE_BACK; sleep 2
-tap "See what to order" 6; expect "Total at cost price" 60; alive; shot orders; screen "Supplier orders"
+tap "Supplier orders" 6; expect "Total at cost price" 60; alive; shot orders; screen "Supplier orders"
+# Mark it as ordered: it moves to "On the way", and arriving adds it to the stock.
+tap "I’ve ordered this" 3; to_top "On the way"; seek "It arrived"; shot on-the-way; screen "On the way"
+tap "It arrived" 3; to_top "Added to your stock"; alive
 adb shell input keyevent KEYCODE_BACK; sleep 2
-tap "Open this week" 6; expect "Weekly Plan" 60; seek "Do this week"; shot weekly-plan; screen "Weekly plan"
+tap "Weekly Plan" 6; expect "Weekly Plan" 60; seek "Do this week"; shot weekly-plan; screen "Weekly plan"
 seek "Share this plan"
 adb shell input keyevent KEYCODE_BACK; sleep 2
 # Product Check without AI: the numbers from the user's own test (cost 300, price 350 on eBay).
-tap "Check a product idea" 4; expect "Product idea" 20
+tap "Money report" 4; expect "What’s left" 60; tap "Add ads, shipping, other costs" 2; type_into "250" "120"; tap "Save" 3; seek '-$120'; alive; shot money; screen "Money report"
+adb shell input keyevent KEYCODE_BACK; sleep 2
+tap "Product Check" 4; expect "Product idea" 20
 type_into "e.g. heated pet bed with timer" "Phone mount for rideshare drivers"
 type_into "24.99" "350"; type_into "6.50" "300"
 tap "Should I sell this?" 3; seek "Skip it at this price"; shot product-check; screen "Product check"
 seek "Is it trending?"; seek "Cheap test plan"
 adb shell input keyevent KEYCODE_BACK; sleep 2
 # Ask StockPilot: the on-phone brain answers from the store's own numbers, and explains how.
-tap "Ask a question" 4; tap "What should I reorder?" 4; seek "How I worked this out" 3; shot ask; screen "Ask"
+tap "Ask StockPilot" 4; tap "What should I reorder?" 4; seek "How I worked this out" 3; shot ask; screen "Ask"
 type_into "Ask about your store…" "why did sales drop this week"; tap "Send" 4; seek "the same days last week" 3
 # The follow-up keeps the question ("why…") and moves it to last month, compared with the month before.
 before_last=$(date -u -d "$(date -u +%Y-%m-01) -2 month" +%B)
 type_into "Ask about your store…" "and last month"; tap "Send" 4; seek "in $before_last" 3; shot ask-follow-up; screen "Ask follow-up"
 adb shell input keyevent KEYCODE_BACK; sleep 2
 # Listing Writer without AI.
-tap "Write a listing" 4; type_into "e.g. Self-cleaning slicker brush" "No-pull dog harness"
+tap "Listing Writer" 4; type_into "e.g. Self-cleaning slicker brush" "No-pull dog harness"
 tap "Write listing" 3; seek "Bullet points"; shot listing; screen "Listing"
 adb shell input keyevent KEYCODE_BACK; sleep 2
 tap "Home" 3; to_top "Account"; tap "Account" 3; expect "Your store" 20
 tap "Import sales or stock" 3; expect "Where do you sell?" 20
 tap "Amazon" 3; tap "No file yet? Try a sample" 10; seek "Looks right: import" 5; shot import-preview; screen "Import preview"
-tap "Looks right: import" 8; seek "See my dashboard" 3; alive; shot import-done; screen "Import done"
+tap "Looks right: import" 2; tap "Add them" 8; seek "See my dashboard" 3; alive; shot import-done; screen "Import done"
 # Pick a real file through Android's file picker (best effort: the picker's layout differs by Android version).
 printf 'Date,Product,Qty,Price\n2026-10-20,Phone test mug,2,9.99\n2026-10-21,Phone test mug,1,9.99\n' > "$OUT/phone-test.csv"
 adb push "$OUT/phone-test.csv" /sdcard/Download/phone-test.csv >/dev/null
@@ -114,25 +119,25 @@ fi
 alive
 # Reopen the app: on-phone data must still be there.
 adb shell am force-stop "$PKG"; sleep 2; adb shell am start -n "$PKG/.MainActivity"
-expect "This week's plan" 90; seek "Profit after fees"; shot reopened; screen "After reopening"
+expect "Profit after fees" 90; seek "This week’s plan"; shot reopened; screen "After reopening"
 # Excel through the importer (SheetJS on the phone).
 tap "Home" 3; to_top "Account"; tap "Account" 3; tap "Import sales or stock" 3; expect "Where do you sell?" 20
 tap "My own spreadsheet" 3; tap "No file yet? Try a sample" 8; seek "Looks right: import" 5; screen "Excel preview"
-tap "Looks right: import" 6; seek "See my dashboard" 3; alive; shot excel-done; screen "Excel imported"
+tap "Looks right: import" 2; tap "Add them" 6; seek "See my dashboard" 3; alive; shot excel-done; screen "Excel imported"
 tap "See my dashboard" 3; seek "Profit after fees" 5
 # A big store: 554 products. Time each screen on the phone.
 ms() { date +%s%3N; }
 tap "Home" 3; to_top "Account"; tap "Account" 3; tap "Load big demo store" 2; tap "Replace my data" 1
 t0=$(ms); expect "Urban Nest" 120; seek "Profit after fees"; echo "TIMING big store loaded and Home shown: $(( $(ms) - t0 )) ms"; alive; shot big-home; screen "Big store home"
 t0=$(ms); tap "Forecast" 1; expect "Expected revenue" 120; echo "TIMING Forecast tab (first time, 200 products on Free): $(( $(ms) - t0 )) ms"; seek "tracked yet"; shot big-forecast; screen "Big store forecast"; to_top "Next week"
-tap "Tools" 3; t0=$(ms); tap "See what to order" 1; expect "Total at cost price" 120; echo "TIMING Supplier orders: $(( $(ms) - t0 )) ms"; shot big-orders; screen "Big store orders"
+tap "Tools" 3; t0=$(ms); tap "Supplier orders" 1; expect "Total at cost price" 120; echo "TIMING Supplier orders: $(( $(ms) - t0 )) ms"; shot big-orders; screen "Big store orders"
 adb shell input keyevent KEYCODE_BACK; sleep 2
 # Pro (test switch), then the Pro-only parts.
-tap "Upgrade to Pro" 3; seek "Products tracked" 3; shot paywall; tap "Try Pro on this phone" 3
+tap "Upgrade to Pro" 3; seek "Products with forecasts" 3; shot paywall; tap "Try Pro on this phone" 3
 t0=$(ms); tap "Forecast" 1; expect "Expected revenue" 120; echo "TIMING Forecast tab on Pro (554 products): $(( $(ms) - t0 )) ms"; alive
 tap "Export forecasts to spreadsheet" 4; shot export-share-sheet; screen "Share sheet"; alive; adb shell input keyevent KEYCODE_BACK; sleep 2
-tap "Home" 3; seek "Your money makers"; seek "Bought together"; shot pro-home; screen "Pro home"
-tap "Tools" 3; t0=$(ms); tap "Find my profit leaks" 1; expect "Slipping away a month" 120; echo "TIMING Profit leaks (554 products): $(( $(ms) - t0 )) ms"
+tap "Tools" 3; tap "Money report" 5; seek "Your money makers"; seek "Bought together"; shot pro-money; screen "Pro money report"; adb shell input keyevent KEYCODE_BACK; sleep 2
+tap "Tools" 3; t0=$(ms); tap "Profit leak finder" 1; expect "Slipping away a month" 120; echo "TIMING Profit leaks (554 products): $(( $(ms) - t0 )) ms"
 seek "Export leaks to spreadsheet"; shot pro-leaks; adb shell input keyevent KEYCODE_BACK; sleep 2
 # Reopen with the big store: remembered forecasts should make it quick.
 adb shell am force-stop "$PKG"; sleep 2; t0=$(ms); adb shell am start -n "$PKG/.MainActivity"

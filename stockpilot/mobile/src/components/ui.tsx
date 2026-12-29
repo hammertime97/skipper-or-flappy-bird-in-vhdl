@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -28,14 +28,21 @@ export function Screen({
   onRefresh,
   scroll = true,
   edges = ['top'],
+  topWhen,
 }: {
   children: ReactNode;
   refreshing?: boolean;
   onRefresh?: () => void;
   scroll?: boolean;
   edges?: ('top' | 'bottom')[];
+  /** Scrolls back to the top when this changes to something set: for messages shown there. */
+  topWhen?: unknown;
 }) {
   const c = useTheme();
+  const list = useRef<ComponentRef<typeof ScrollView>>(null);
+  useEffect(() => {
+    if (topWhen) list.current?.scrollTo({ y: 0, animated: true });
+  }, [topWhen]);
   if (!scroll) {
     return (
       <SafeAreaView edges={edges} style={{ flex: 1, backgroundColor: c.background }}>
@@ -46,6 +53,7 @@ export function Screen({
   return (
     <SafeAreaView edges={edges} style={{ flex: 1, backgroundColor: c.background }}>
       <ScrollView
+        ref={list}
         contentContainerStyle={styles.screen}
         keyboardShouldPersistTaps="handled"
         refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} /> : undefined}>

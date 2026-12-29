@@ -127,8 +127,8 @@ LIBRARY: list[dict] = [
              "signal": "Listed among trending portable tech in 2026 dropshipping roundups.",
              "momentum": "rising", "competition": "medium", "supplier_search": "mini projector 1080p portable",
              "source": "https://megadigital.ai/en/blog/best-winning-products/"},
-            {"name": "Gaming console accessories for the holidays", "why": "Consoles are forecast top sellers this season; accessories ride along.",
-             "signal": "Holiday 2026 forecasts name Nintendo Switch 2, PlayStation 5/Pro and Xbox Series X as top sellers.",
+            {"name": "Cases and accessories for new consoles", "why": "Everyone who got a console for the holidays now needs a case, grips and a charger.",
+             "signal": "Holiday 2026 forecasts named Nintendo Switch 2, PlayStation 5/Pro and Xbox Series X as top sellers.",
              "momentum": "rising", "competition": "high", "supplier_search": "switch 2 carrying case accessories",
              "source": "https://appleworld.today/2026/09/iphone-duo-iphone-18-pro-and-airpods-pro-3-are-predicted-to-be-among-the-top-selling-products-over-the-holiday-season/"},
         ],
@@ -197,7 +197,7 @@ LIBRARY: list[dict] = [
              "source": "https://litcommerce.com/blog/best-selling-dropshipping-products/"},
             {"name": "Holiday toys and plush", "why": "Toys get their best deals and biggest demand around Black Friday.",
              "signal": "Holiday 2026 coverage names LEGO Pokémon sets, Jellycat plush and Toy Story 5 merchandise as likely top sellers.",
-             "momentum": "rising", "competition": "high", "supplier_search": "plush toy soft animal gift",
+             "momentum": "rising", "competition": "high", "supplier_search": "plush toy soft animal gift", "until": "2026-12-26",
              "source": "https://appleworld.today/2026/09/iphone-duo-iphone-18-pro-and-airpods-pro-3-are-predicted-to-be-among-the-top-selling-products-over-the-holiday-season/"},
         ],
     },
@@ -223,16 +223,16 @@ LIBRARY: list[dict] = [
     },
 ]
 
+# The next big selling season. The app hides it after "until".
+_NRF = "https://nrf.com/media-center/press-releases/valentine-s-day-spending-expected-to-reach-new-records"
 HOLIDAY = {
-    "name": "Holiday season 2026",
-    "summary": "Black Friday is 27 November 2026. Shopping starts weeks earlier, and Cyber Week also lifts everyday essentials.",
+    "name": "Valentine's Day",
+    "until": "2027-02-14",
+    "summary": "Small gifts sell fast in early February. Order by early January if your supplier ships from abroad.",
     "points": [
-        {"text": "Adobe expects the best deals on toys, apparel, appliances and furniture on Black Friday, and on electronics on Cyber Monday.",
-         "source": "https://news.adobe.com/news/downloads/pdfs/2026/09/adi-holiday-forecast-release-9-28.pdf"},
-        {"text": "Adobe forecasts Cyber Week online sales of personal hygiene products up 150% and clothing basics up 210% vs September, with baby, pet and cleaning products also rising.",
-         "source": "https://news.adobe.com/news/downloads/pdfs/2026/09/adi-holiday-forecast-release-9-28.pdf"},
-        {"text": "Buy Now, Pay Later spending is forecast at $21.3 billion for Nov–Dec, up 6.6%, so offering it can lift conversion.",
-         "source": "https://news.adobe.com/news/downloads/pdfs/2026/09/adi-holiday-forecast-release-9-28.pdf"},
+        {"text": "US shoppers were expected to spend a record $29.1 billion on Valentine's Day 2026, about $200 each (NRF survey).", "source": _NRF},
+        {"text": "Pets are a gift list of their own: a record 35% planned to buy one for their pet, $2.1 billion in all.", "source": _NRF},
+        {"text": "Candy is the most common gift: 56% of shoppers planned to buy some.", "source": _NRF},
     ],
 }
 

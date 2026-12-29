@@ -298,6 +298,8 @@ class Analysis:
         return [
             {"role": role, "label": ROLE_LABELS[role], "column": self.columns[idx]}
             for role, idx in sorted(self.mapping.items(), key=lambda kv: kv[1])
+            # A sales list has no use for these two, so don't say we read them.
+            if self.kind != "orders" or role not in ("stock", "lead_time_days")
         ]
 
 
@@ -480,6 +482,17 @@ class OrderLine:
 
 
 @dataclass
+class OrderDetails:
+    """What a sales sheet says about a product besides its sales."""
+
+    when: datetime
+    name: str
+    cost: float | None
+    category: str
+    supplier: str
+
+
+@dataclass
 class StockRecord:
     key: str
     sku: str
@@ -496,6 +509,7 @@ class StockRecord:
 class Extracted:
     orders: list[OrderLine] = field(default_factory=list)
     stock: list[StockRecord] = field(default_factory=list)
+    details: dict[str, OrderDetails] = field(default_factory=dict)
     skipped_cancelled: int = 0
     skipped_invalid: int = 0
     problems: list[str] = field(default_factory=list)
@@ -589,6 +603,16 @@ def extract(rows: list[list[str]], a: Analysis) -> Extracted:
                     order_ref=order_ref, channel=channel.lower(), import_key=hashlib.sha1(ident.encode()).hexdigest()[:24],
                 )
             )
+            # Many sellers keep cost, category and supplier in the same sheet: the newest row of each product counts.
+            cost = parse_number(_get(r, m, "cost"))
+            cost = cost if cost is not None and 0 < cost <= MAX_UNIT_PRICE else None
+            category, supplier = _get(r, m, "category"), _get(r, m, "supplier")
+            had = out.details.get(key)
+            if (cost is not None or category or supplier) and (had is None or when >= had.when):
+                out.details[key] = OrderDetails(
+                    when=when, name=name or sku, cost=cost if cost is not None else had.cost if had else None,
+                    category=category or (had.category if had else ""), supplier=supplier or (had.supplier if had else ""),
+                )
             out.first_date = when if out.first_date is None or when < out.first_date else out.first_date
             out.last_date = when if out.last_date is None or when > out.last_date else out.last_date
     else:

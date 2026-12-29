@@ -40,7 +40,7 @@ The iPhone version is the same app. Every build in GitHub Actions compiles it fo
 
 **Support URL**: a page with your contact email (a free Google Site works). **Privacy policy URL**: the same page as for Google Play.
 
-**Screenshots**: iPhone 6.9-inch display (1320 × 2868) is required. Take them on an iPhone 15/16 Pro Max, or on the simulator, with the big demo store loaded: Home, Ask StockPilot, Profit leaks, Supplier orders, Forecast.
+**Screenshots**: iPhone 6.9-inch display (1320 × 2868) is required. Take them on an iPhone 15/16 Pro Max, or on the simulator, with the big demo store loaded: Home, Ask StockPilot, Profit leaks, Supplier orders, Money report, Forecast.
 
 ## App Privacy ("nutrition label")
 
@@ -53,7 +53,7 @@ The iPhone version is the same app. Every build in GitHub Actions compiles it fo
 
 ## App Review notes (paste into "Notes")
 
-> StockPilot needs no account. On first open, tap "Just look around with a demo store" to load sample data, or "Try a big demo store" for 554 products. Everything runs on the device. Pro is an auto-renewing subscription (monthly or yearly) bought in the app; Restore purchase is on the same screen. Notifications are local (scheduled on the device) and optional.
+> StockPilot needs no account. On first open, tap "Just look around with a demo store" to load sample data, or Account (the gear) → "Load big demo store" for 554 products. Everything runs on the device. Pro is an auto-renewing subscription (monthly or yearly) bought in the app; Restore purchase is on the same screen. Notifications are local (scheduled on the device) and optional.
 
 ## Age rating
 

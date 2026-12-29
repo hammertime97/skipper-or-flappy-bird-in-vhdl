@@ -94,7 +94,7 @@ export default function AccountScreen() {
   const b = user?.billing;
   const pro = b?.plan === 'pro';
   return (
-    <Screen edges={[]}>
+    <Screen edges={[]} topWhen={error ?? note}>
       {error ? <ErrorBox error={error} /> : null}
       {note ? <Badge text={`✓ ${note}`} tone="good" /> : null}
 

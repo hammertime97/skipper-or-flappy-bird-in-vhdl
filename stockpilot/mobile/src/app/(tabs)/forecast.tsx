@@ -7,6 +7,7 @@ import { Button, Card, Chips, Empty, ErrorBox, ListCard, ListRow, Loading, Row, 
 import { Radius, Spacing } from '@/constants/theme';
 import { useApi } from '@/hooks/use-api';
 import { useTheme } from '@/hooks/use-theme';
+import { EmptyStore } from '@/components/empty-store';
 import { ExportButton } from '@/components/export-button';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -37,6 +38,8 @@ export default function ForecastScreen() {
   const tally = (f: Filter) => num((data?.items ?? []).filter((it) => matches(it, f)).length);
   const items = (data?.items ?? []).filter((it) => matches(it, filter));
 
+  const sold = !!data?.store.weekly_revenue_history.some((v) => v > 0);
+
   return (
     <Screen refreshing={refreshing} onRefresh={refresh}>
       <View>
@@ -45,10 +48,12 @@ export default function ForecastScreen() {
       {loading ? <Loading /> : null}
       {error ? <ErrorBox error={error} onRetry={refresh} /> : null}
       {data && data.items.length === 0 ? (
-        <Empty title="No products yet" body="Import your sales to see what you’ll sell next week." />
+        <EmptyStore body="Import your sales to see what you’ll sell next week." />
       ) : null}
 
-      {data && data.items.length > 0 ? (
+      {data && data.items.length > 0 && !sold ? <Empty title="No sales yet" body="Import your sales, or record them on a product. A few weeks are enough for a first forecast." action={<Button title="Import my sales" onPress={() => router.push('/import')} />} /> : null}
+
+      {data && data.items.length > 0 && sold ? (
         <>
           <Tiles>
             <StatTile label="Expected revenue" value={money(data.store.next_weeks_revenue[0] ?? 0, cur)} />
