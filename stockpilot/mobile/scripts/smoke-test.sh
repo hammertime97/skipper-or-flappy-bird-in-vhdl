@@ -114,8 +114,11 @@ tap "App lock" 4; shot lock-prompt; adb shell input text 1234; adb shell input k
 expect "Lock again after" 20; shot lock-on; screen "Lock on"
 adb shell am force-stop "$PKG"; sleep 2; adb shell am start -n "$PKG/.MainActivity"; sleep 8; shot locked
 dump; if python3 "$HERE/ui.py" center "$OUT/ui.xml" "Profit after fees" >/dev/null; then fail "the store is visible while locked"; fi
-adb shell input text 1234; adb shell input keyevent KEYCODE_ENTER; sleep 3
-expect "Profit after fees" 60; alive; shot unlocked; screen "Unlocked, still dark"
+adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 2
+expect "StockPilot is locked" 20; shot lock-screen; tap "Unlock" 3 # cancelling the prompt keeps it locked
+adb shell input text 1234; adb shell input keyevent KEYCODE_ENTER; sleep 4
+# A typed key puts Android in keyboard mode, which scrolls Home to the first control: go back up.
+to_top "Profit after fees"; expect "Profit after fees" 10; alive; shot unlocked; screen "Unlocked, still dark"
 tap "Settings" 3; tap "Privacy and lock" 3; tap "App lock" 4; adb shell input text 1234; adb shell input keyevent KEYCODE_ENTER; sleep 4
 adb shell locksettings clear --old 1234 >/dev/null 2>&1; sleep 1
 tap "Hide amounts" 2; adb shell input keyevent KEYCODE_BACK; sleep 2; adb shell input keyevent KEYCODE_BACK; sleep 2
