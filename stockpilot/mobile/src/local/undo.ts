@@ -37,11 +37,11 @@ export function rememberImport(s: LocalStore, was: ReturnType<typeof beforeImpor
   s.lastImport = { at: now, file, from: was.sales, count, keys: [...s.keys].filter((k) => !was.keys.has(k)), created, changed };
 }
 
-/** Takes the last import back. What the seller changed since then stays. */
-export function undoImport(s: LocalStore): { sales: number; products: number } | null {
+/** Takes the last import back (`src`: the linked sheet it came from). What the seller changed since then stays. */
+export function undoImport(s: LocalStore): { sales: number; products: number; src?: string } | null {
   const u = s.lastImport;
   if (!u) return null;
-  s.sales.splice(u.from, u.count);
+  const out = s.sales.splice(u.from, u.count);
   for (const k of u.keys) s.keys.delete(k);
   for (const { id, before, after } of u.changed) {
     const p = s.products.find((x) => x.id === id);
@@ -60,5 +60,5 @@ export function undoImport(s: LocalStore): { sales: number; products: number } |
   const gone = new Set(u.created.filter((id) => !used.has(id)));
   s.products = s.products.filter((p) => !gone.has(p.id));
   s.lastImport = null;
-  return { sales: u.count, products: gone.size };
+  return { sales: u.count, products: gone.size, src: out[0]?.src };
 }

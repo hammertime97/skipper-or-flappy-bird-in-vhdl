@@ -181,7 +181,7 @@ const remoteApi = {
   archivedProducts: (): Promise<Product[]> => Promise.reject(onPhoneOnly()),
   unarchiveProduct: (_id: number): Promise<void> => Promise.reject(onPhoneOnly()),
   lastImport: (): Promise<{ file: string; at: string; sales: number; products: number } | null> => Promise.reject(onPhoneOnly()),
-  undoImport: (): Promise<{ sales: number; products: number }> => Promise.reject(onPhoneOnly()),
+  undoImport: (): Promise<{ sales: number; products: number; src?: string }> => Promise.reject(onPhoneOnly()),
   /** Every sale, newest first, for exporting. */
   allSales: (): Promise<SaleRow[]> => Promise.reject(onPhoneOnly()),
   /** Everything on this phone as one file, and back again. */

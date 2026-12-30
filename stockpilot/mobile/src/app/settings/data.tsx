@@ -6,6 +6,7 @@ import { Badge, Button, ErrorBox, ListCard, ListRow, Screen, Section } from '@/c
 import { useApi } from '@/hooks/use-api';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { startOver, undoImport } from '@/lib/connect';
 import { confirm } from '@/lib/dialog';
 import { datedName, shareSpreadsheet } from '@/lib/export';
 import { channelName, count, shortDate } from '@/lib/format';
@@ -56,6 +57,7 @@ export default function DataSettings() {
       onYes: () =>
         void run(async () => {
           await api.seedDemo(key);
+          await startOver();
           await refreshUser();
           router.navigate('/');
         }),
@@ -68,7 +70,7 @@ export default function DataSettings() {
       action: 'Undo import',
       onYes: () =>
         void run(async () => {
-          const r = await api.undoImport();
+          const r = await undoImport();
           await refresh();
           setNote(`Took back ${count(r.sales, 'sale')} and ${count(r.products, 'product')}.`);
         }),

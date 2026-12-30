@@ -84,6 +84,18 @@ export async function disconnectAll() {
   await tokenStore.remove(IDS);
 }
 
+/** The store was swapped for another one (a backup, the demo): next time, read everything again. */
+export async function startOver() {
+  for (const c of await connections()) await save({ ...c, read: null, at: null, error: undefined });
+}
+
+/** Undo the last import. A linked sheet it came from is let go too, or it would come straight back. */
+export async function undoImport() {
+  const r = await api.undoImport();
+  if (r.src) await disconnect(r.src);
+  return r;
+}
+
 export const newId = () => `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
 
 /** A linked sheet, once its first import is in. */
@@ -156,7 +168,10 @@ export function updateNow(c: Connection, onProgress?: (orders: number) => void):
 /** On opening the app: quietly look for new sales. Being offline is no news. */
 export async function updateAll() {
   if (!canConnect || DEMO) return;
-  for (const c of await connections()) {
+  const all = await connections();
+  // Someone looking around the demo store keeps it until they choose otherwise.
+  if (!all.length || (await api.me()).demo) return;
+  for (const c of all) {
     if (!c.auto || (c.at && Date.now() - c.at < EVERY)) continue;
     try {
       await updateNow(c);

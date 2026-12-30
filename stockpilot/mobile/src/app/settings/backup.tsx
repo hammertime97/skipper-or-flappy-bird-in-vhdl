@@ -8,6 +8,7 @@ import { Badge, Button, Card, ErrorBox, Screen, T } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { startOver } from '@/lib/connect';
 import { confirm } from '@/lib/dialog';
 import { datedName, shareFile } from '@/lib/export';
 import { ago, count } from '@/lib/format';
@@ -50,6 +51,7 @@ export default function BackupSettings() {
         onYes: () =>
           void run(async () => {
             const r = await api.restore(raw);
+            await startOver();
             setUser(await api.me());
             setNote(`Restored ${count(r.products, 'product')} and ${count(r.sales, 'sale')}.`);
           }),

@@ -137,6 +137,19 @@ const counts = () => {
   await api.confirmImport(p.job_id);
   eq('Shopify file after connecting: nothing doubles', await totals(), counts());
 
+  // The demo store, or an older backup, in place of the shop: the shop's whole history must come back.
+  const old = await api.backup();
+  await api.seedDemo();
+  await C.startOver();
+  await C.updateAll();
+  eq('Demo loaded on purpose: opening the app leaves it alone', (await api.me()).demo, true);
+  await C.updateNow((await C.connections())[0]);
+  eq('Shopify after the demo store: everything is back', [await totals(), !!(await api.me()).demo], [counts(), false]);
+  await api.restore(old);
+  await C.startOver();
+  await C.updateAll();
+  eq('Shopify after restoring a backup: complete, nothing doubles', await totals(), counts());
+
   await fails('Shopify: wrong secret', () => C.connectShop({ shopify: { shop: 'my-shop', clientId: 'id', secret: 'bad' } }), /didn’t accept/);
   await fails('Shopify: app not installed', () => C.connectShop({ shopify: { shop: 'my-shop', clientId: 'other', secret: 'good' } }), /isn’t installed/);
   await fails('Shopify: wrong shop', () => C.connectShop({ shopify: { shop: 'nope', clientId: 'id', secret: 'good' } }), /no store called/);
@@ -246,6 +259,13 @@ const counts = () => {
   sheet = make([[d(9), 'Mug', 3, 10]], [['Mug', 15, 4]]);
   await C.updateNow((await C.connections())[0]);
   eq('Linked sheet after a restore', [await totals(), (await C.connections())[0].error], [{ lines: 1, units: 3, revenue: 30 }, undefined]);
+  await fresh();
+  sheet = make([[d(9), 'Mug', 2, 10]], [['Mug', 20, 4]]);
+  const f2 = await C.openLink(url), p2 = await api.uploadFile({ uri: '', name: f2.name, file: new Blob([f2.data]) as never }), id2 = C.newId();
+  await api.confirmImport(p2.job_id, [], id2);
+  await C.rememberLink(id2, url, f2.name, []);
+  await C.undoImport();
+  eq('Undoing a linked sheet lets it go, so it doesn’t come back', [(await totals()).lines, (await C.connections()).some((x) => x.id === id2)], [0, false]);
   eq('A backup holds no sign-ins', /secret|consumer|\bck_|shpat/.test(JSON.stringify(again)), false);
 }
 
