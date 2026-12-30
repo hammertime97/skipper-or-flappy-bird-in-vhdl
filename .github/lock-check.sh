@@ -17,19 +17,21 @@ pip install -q pillow
 adb install -r StockPilot-test.apk; adb shell am start -n $P/.MainActivity; sleep 15
 tapon "Just look around with a demo store" 12
 for i in 1 2 3 4 5 6; do look r >/dev/null; python3 $UI center ui.xml "Got it" >/dev/null && break; tapon Next 2; done
-tapon "Got it" 5; tapon Settings 3; for i in 1 2; do adb shell input swipe 160 450 160 200 300; sleep 1; done
-look settings; tapon "Privacy and lock" 3; tapon "App lock" 3; look "no pin yet"
-adb shell locksettings set-pin 1234; sleep 2; tapon "App lock" 4; look "prompt"; pic prompt; pin; sleep 4; look "after pin"; pic lockon
-top() { look "$1"; if python3 $UI center ui.xml "Profit after fees" >/dev/null; then echo "RESULT $1: Home starts at the top"; else echo "RESULT $1: top of Home not visible"; fi; pic "$2"; }
+tapon "Got it" 5
 W=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | cut -dx -f1); H=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | cut -dx -f2)
+top() { look "$1"; if python3 $UI center ui.xml "Profit after fees" >/dev/null; then echo "RESULT $1: Home starts at the top"; else echo "RESULT $1: top of Home not visible"; fi; pic "$2"; }
+fresh() { adb shell am force-stop $P; sleep 1; adb shell am start -n $P/.MainActivity >/dev/null; sleep "$1"; }
+echo "##### no lock"
+adb shell input tap 160 300; sleep 1; adb shell input keyevent KEYCODE_BACK; fresh 8; top "no lock, finger" a
+adb shell input keyevent KEYCODE_TAB; fresh 8; top "no lock, hardware key just before" b
+adb shell input tap 160 20; adb shell settings put secure show_ime_with_hard_keyboard 1
+fresh 8; tapon Settings 3; for i in 1 2; do adb shell input swipe 160 450 160 200 300; sleep 1; done
+tapon "Privacy and lock" 3; adb shell locksettings set-pin 1234; sleep 2; tapon "App lock" 5; pin; sleep 4; look "lock on"
 for round in 1 2; do
-  echo "##### locked, PIN confirmed with a finger on the on-screen keyboard, $round"; adb shell am force-stop $P; sleep 1; adb shell am start -n $P/.MainActivity; sleep 8
+  echo "##### locked, confirmed on the on-screen keyboard, $round"; fresh 8
+  adb shell dumpsys window InputMethod | grep -E "mFrame|frame=|touchable|isVisible" | head -5
   adb shell input text 1234; sleep 1
-  for y in 95 93 90 87; do adb shell input tap $((W * 92 / 100)) $((H * y / 100)); sleep 2; adb shell dumpsys window | grep -m1 mCurrentFocus | grep -q MainActivity && { echo "submitted by tap at $y%"; break; }; done
-  sleep 2; top "finger$round" "finger$round"
+  for y in 95 92 89 86 97; do adb shell input tap $((W * 92 / 100)) $((H * y / 100)); sleep 2; adb shell dumpsys window | grep -m1 mCurrentFocus | grep -q MainActivity && { echo "RESULT submitted by a tap at $y%"; break; }; done
+  sleep 2; top "locked, finger $round" "c$round"
 done
-echo "##### lock off, no lock involved, but a hardware key pressed just before opening"
-adb shell input swipe 160 200 160 450 300; sleep 1
-tapon Settings 3; for i in 1 2; do adb shell input swipe 160 450 160 200 300; sleep 1; done; tapon "Privacy and lock" 3; tapon "App lock" 5; pin; sleep 4; look "lock off?"
-adb shell input tap 160 30; adb shell am force-stop $P; sleep 1; adb shell am start -n $P/.MainActivity; sleep 8; top "nolock-touch" nolocktouch
-adb shell am force-stop $P; sleep 1; adb shell input keyevent KEYCODE_TAB; adb shell am start -n $P/.MainActivity; sleep 2; adb shell input keyevent KEYCODE_TAB; sleep 6; top "nolock-key" nolockkey
+fresh 8; pin; sleep 4; top "locked, hardware keyboard" d
