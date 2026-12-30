@@ -20,14 +20,16 @@ for i in 1 2 3 4 5 6; do look r >/dev/null; python3 $UI center ui.xml "Got it" >
 tapon "Got it" 5; tapon Settings 3; for i in 1 2; do adb shell input swipe 160 450 160 200 300; sleep 1; done
 look settings; tapon "Privacy and lock" 3; tapon "App lock" 3; look "no pin yet"
 adb shell locksettings set-pin 1234; sleep 2; tapon "App lock" 4; look "prompt"; pic prompt; pin; sleep 4; look "after pin"; pic lockon
-adb logcat -c
+top() { look "$1"; if python3 $UI center ui.xml "Profit after fees" >/dev/null; then echo "RESULT $1: Home starts at the top"; else echo "RESULT $1: top of Home not visible"; fi; pic "$2"; }
+W=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | cut -dx -f1); H=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | cut -dx -f2)
 for round in 1 2; do
-  echo "##### cold start $round"; adb shell am force-stop $P; sleep 2; adb shell am start -n $P/.MainActivity
-  for i in 1 2 3 4; do look "cold $i"; done; pic "cold$round"; pin
-  for i in 1 2 3 4 5 6 7 8; do look "typed $i"; sleep 1; done; pic "typed$round"
+  echo "##### locked, PIN confirmed with a finger on the on-screen keyboard, $round"; adb shell am force-stop $P; sleep 1; adb shell am start -n $P/.MainActivity; sleep 8
+  adb shell input text 1234; sleep 1
+  for y in 95 93 90 87; do adb shell input tap $((W * 92 / 100)) $((H * y / 100)); sleep 2; adb shell dumpsys window | grep -m1 mCurrentFocus | grep -q MainActivity && { echo "submitted by tap at $y%"; break; }; done
+  sleep 2; top "finger$round" "finger$round"
 done
-echo "##### coming back after a minute away"; adb shell input keyevent KEYCODE_HOME; sleep 65; adb shell am start -n $P/.MainActivity; sleep 3
-look "back"; pic back; pin; for i in 1 2 3; do look "back typed $i"; done
-echo "##### cancel, then Unlock"; adb shell am force-stop $P; sleep 1; adb shell am start -n $P/.MainActivity; sleep 7; look "prompt again"; adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 2; look "cancelled"; pic cancelled
-tapon Unlock 3; look "unlock tapped"; pin; sleep 3; look "in"
-adb logcat -d -s ReactNativeJS:V AndroidRuntime:E BiometricService:V | tail -30
+echo "##### lock off, no lock involved, but a hardware key pressed just before opening"
+adb shell input swipe 160 200 160 450 300; sleep 1
+tapon Settings 3; for i in 1 2; do adb shell input swipe 160 450 160 200 300; sleep 1; done; tapon "Privacy and lock" 3; tapon "App lock" 5; pin; sleep 4; look "lock off?"
+adb shell input tap 160 30; adb shell am force-stop $P; sleep 1; adb shell am start -n $P/.MainActivity; sleep 8; top "nolock-touch" nolocktouch
+adb shell am force-stop $P; sleep 1; adb shell input keyevent KEYCODE_TAB; adb shell am start -n $P/.MainActivity; sleep 2; adb shell input keyevent KEYCODE_TAB; sleep 6; top "nolock-key" nolockkey
