@@ -91,6 +91,13 @@ export default function DashboardScreen() {
           {GET_APP_URL ? <Button title="Get the app" kind="secondary" onPress={() => Linking.openURL(GET_APP_URL)} /> : null}
         </Card>
       ) : null}
+      {data?.demo && !DEMO ? (
+        <Card style={{ gap: Spacing.sm, borderColor: c.tint, borderWidth: 1.5 }}>
+          <T style={{ fontWeight: '700' }}>This is a demo store. Look around!</T>
+          <T kind="secondary">Bring in your own sales when you’re ready, and the made-up numbers go away.</T>
+          <Button title="Use my own numbers" onPress={() => router.push('/import')} />
+        </Card>
+      ) : null}
       {loading ? <Loading /> : null}
       {error ? <ErrorBox error={error} onRetry={refresh} /> : null}
 

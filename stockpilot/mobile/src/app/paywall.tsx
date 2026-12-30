@@ -11,11 +11,11 @@ import { useTheme } from '@/hooks/use-theme';
 import { api, SERVER_ENABLED } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { PRIVACY_URL, TERMS_URL as OWN_TERMS } from '@/lib/links';
-import { buy, getPackages, purchasesAvailable, restore, STORE } from '@/lib/purchases';
+import { buy, getPackages, purchasesAvailable, restore, STORE, STORE_BUILD } from '@/lib/purchases';
 import { FREE_PRODUCTS, PRO_PRODUCTS } from '@/local/api';
 
-// Apple's standard licence agreement, unless the store listing names your own terms.
-const TERMS_URL = OWN_TERMS || 'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/';
+// The store's standard terms, unless you publish your own.
+const TERMS_URL = OWN_TERMS || (Platform.OS === 'ios' ? 'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/' : 'https://play.google.com/about/play-terms/');
 const PERIOD: Record<string, string> = { P1W: 'week', P1M: 'month', P3M: '3 months', P6M: '6 months', P1Y: 'year' };
 
 export default function Paywall() {
@@ -110,7 +110,7 @@ export default function Paywall() {
         <Compare free={FREE_PRODUCTS} pro={PRO_PRODUCTS} />
       )}
 
-      {local && !purchasesAvailable() ? (
+      {local && !purchasesAvailable() && !STORE_BUILD ? (
         <Card style={{ gap: Spacing.sm }}>
           <T style={{ fontWeight: '700' }}>{Platform.OS === 'web' ? 'Demo' : 'Test build'}</T>
           <T kind="secondary">
@@ -126,7 +126,7 @@ export default function Paywall() {
         <Button title={`Manage in ${STORE.name}`} kind="secondary" onPress={() => Linking.openURL(STORE.manage)} />
       ) : !purchasesAvailable() ? (
         <Card>
-          <T kind="secondary">Subscriptions are available in the StockPilot app for Android and iPhone.</T>
+          <T kind="secondary">{STORE_BUILD ? 'Pro can’t be bought in this version. Everything in Free keeps working.' : 'Subscriptions are available in the StockPilot app for Android and iPhone.'}</T>
         </Card>
       ) : packages === null ? (
         <Loading />

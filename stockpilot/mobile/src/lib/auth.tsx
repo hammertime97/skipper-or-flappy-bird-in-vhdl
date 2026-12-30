@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 
 import { startLocal, wipeLocal, type LocalHandle } from '@/local/api';
 
+import { disconnectAll, updateAll } from './connect';
 import { api, DEMO, SERVER_ENABLED, setAuthToken, setLocalApi, setUnauthorizedHandler } from './api';
 import { turnOffNotifications } from './notify';
 import { setMaskCurrency } from './mask';
@@ -59,6 +60,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       localHandle.setPlan(pro ? 'pro' : 'free');
       setUser(await api.me());
     }
+    void updateAll();
   }, [setUser]);
 
   const signOut = useCallback(async () => {
@@ -81,6 +83,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
       if (state !== 'active') void localHandle?.flush();
+      else if (localHandle) void updateAll();
     });
     return () => sub.remove();
   }, []);
@@ -92,6 +95,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const wipeOnPhone = useCallback(async () => {
     await turnOffNotifications();
+    await disconnectAll();
     await wipeLocal();
     resetPrefs();
     await enterLocal();

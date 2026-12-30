@@ -21,13 +21,20 @@ export function serialise(s: Saved): string {
     plan: s.plan,
     email: s.email,
     products: st.products,
-    sales: st.sales.map((x) => (x.took === undefined ? [x.pid, x.qty, x.price, x.when, x.channel, x.order] : [x.pid, x.qty, x.price, x.when, x.channel, x.order, x.took])),
+    sales: st.sales.map((x) => {
+      const row: unknown[] = [x.pid, x.qty, x.price, x.when, x.channel, x.order];
+      if (x.src) row.push(x.took ?? null, x.src, x.key);
+      else if (x.took !== undefined) row.push(x.took);
+      return row;
+    }),
     keys: [...st.keys],
     nextId: st.nextId,
     user: st.user,
     orders: st.orders ?? [],
     costs: st.costs ?? {},
     lastImport: st.lastImport ?? null,
+    demo: st.demo,
+    sheets: st.sheets,
   });
 }
 
@@ -36,8 +43,8 @@ export function parse(raw: string): Saved {
   if (!d || !Array.isArray(d.products) || !Array.isArray(d.sales)) throw new Error('Not a StockPilot data file');
   const st = Engine.newStore();
   st.products = d.products ?? [];
-  st.sales = (d.sales ?? []).map(([pid, qty, price, when, channel, order, took]: [number, number, number, number, string, string, number?]) => ({
-    pid, qty, price, when, channel, order, ...(took === undefined ? {} : { took }),
+  st.sales = (d.sales ?? []).map(([pid, qty, price, when, channel, order, took, src, key]: [number, number, number, number, string, string, (number | null)?, string?, string?]) => ({
+    pid, qty, price, when, channel, order, ...(took == null ? {} : { took }), ...(src ? { src, key } : {}),
   }));
   st.keys = new Set(d.keys ?? []);
   st.nextId = d.nextId ?? 1;
@@ -45,6 +52,8 @@ export function parse(raw: string): Saved {
   st.orders = d.orders ?? [];
   st.costs = d.costs ?? {};
   st.lastImport = d.lastImport ?? null;
+  st.demo = d.demo;
+  st.sheets = d.sheets;
   return { store: st, plan: d.plan === 'pro' ? 'pro' : 'free', email: d.email ?? '' };
 }
 

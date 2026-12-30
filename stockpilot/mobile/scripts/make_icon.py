@@ -1,56 +1,64 @@
-"""StockPilot app icon: a white plane climbing out of a dusk sky, over the horizon.
+"""StockPilot app icon: a parcel (your stock) with a sales line going up on it.
 
     python3 scripts/make_icon.py   # writes the icon, Android adaptive icon layers, splash,
-    # notification icon and favicon (needs Pillow)
+    # notification icon, favicon and the Google Play icon (needs Pillow)
 """
-import math
 import pathlib
 
 from PIL import Image, ImageDraw
 
-OUT = pathlib.Path(__file__).resolve().parent.parent / "assets" / "images"
-# The same sky as src/components/sky.tsx.
-SKY = [(0.0, (12, 27, 51)), (0.5, (29, 63, 115)), (0.74, (112, 88, 131)), (0.84, (240, 143, 99))]
-INK, SUN, BEACON, WHITE = (12, 27, 51), (255, 213, 158), (255, 154, 92), (255, 255, 255)
-HORIZON = 0.84
+HERE = pathlib.Path(__file__).resolve().parent.parent
+OUT = HERE / "assets" / "images"
+PLAY = HERE.parent / "docs" / "launch" / "play"
+TOP, BOTTOM = (46, 107, 199), (15, 42, 84)  # the background, light to dark
+BOX, LID, TAPE, LINE = (255, 255, 255), (199, 215, 240), (255, 145, 56), (22, 66, 134)
+WHITE = (255, 255, 255)
 SS = 4  # supersampling for smooth edges
 
 
-def sky(size):
+def background(size):
     column = Image.new("RGB", (1, size))
     for y in range(size):
         t = y / (size - 1)
-        if t >= HORIZON:
-            c = INK
-        else:
-            i = max(k for k, (o, _) in enumerate(SKY) if o <= t)
-            (o0, a), (o1, b) = SKY[i], SKY[min(i + 1, len(SKY) - 1)]
-            f = (t - o0) / (o1 - o0) if o1 > o0 else 0
-            c = tuple(round(a[k] + (b[k] - a[k]) * f) for k in range(3))
-        column.putpixel((0, y), c)
-    im = column.resize((size, size)).convert("RGBA")
-    # The sun's glow, sitting on the horizon.
-    glow = Image.radial_gradient("L").resize((int(size * 0.9), int(size * 0.9)))
-    alpha = Image.new("L", (size, size), 0)
-    alpha.paste(glow.point(lambda v: int(max(0, 1 - v / 180) ** 1.5 * 190)), (int(size * 0.72 - glow.width / 2), int(size * HORIZON - glow.height / 2)))
-    ImageDraw.Draw(alpha).rectangle([0, int(size * HORIZON), size, size], fill=0)
-    im.paste(Image.new("RGBA", (size, size), SUN + (255,)), (0, 0), alpha)
-    return im
+        column.putpixel((0, y), tuple(round(a + (b - a) * t) for a, b in zip(TOP, BOTTOM)))
+    return column.resize((size, size)).convert("RGBA")
 
 
-def plane(size, center, span, near=WHITE, far=BEACON):
-    """A folded paper plane pointing up and to the right."""
+def parcel(size, span, one_color=False, center=(0.5, 0.5)):
+    """The parcel, `span` of the picture wide. In one color, the tape and the line are holes."""
     S = size * SS
     im = Image.new("RGBA", (S, S), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
-    a = math.radians(-42)
+    w = span * S
+    # Drawn on a 100 x 92 grid.
+    ox, oy, u = center[0] * S - w / 2, center[1] * S - w * 0.46, w / 100
 
     def at(x, y):
-        return ((center[0] * size + (x * math.cos(a) - y * math.sin(a)) * span * size) * SS, (center[1] * size + (x * math.sin(a) + y * math.cos(a)) * span * size) * SS)
+        return (ox + x * u, oy + y * u)
 
-    nose, notch = (0.56, 0), (-0.2, 0)
-    d.polygon([at(*nose), at(*notch), at(-0.44, 0.37)], fill=far + (255,))
-    d.polygon([at(*nose), at(-0.44, -0.37), at(*notch)], fill=near + (255,))
+    def stroke(points, width, fill):
+        pts = [at(*p) for p in points]
+        r = width * u / 2
+        d.line(pts, fill=fill, width=round(width * u))
+        for x, y in pts:
+            d.ellipse([x - r, y - r, x + r, y + r], fill=fill)
+
+    def soft(points, r, fill):
+        """A filled shape with rounded corners."""
+        d.polygon([at(*p) for p in points], fill=fill)
+        stroke([*points, points[0]], r * 2, fill)
+
+    clear = (0, 0, 0, 0)
+    box, lid, tape, line = (WHITE + (255,), WHITE + (255,), clear, clear) if one_color else (c + (255,) for c in (BOX, LID, TAPE, LINE))
+    gap = 3.4 if one_color else 0
+    soft([(16, 4), (84, 4), (95, 24 - gap), (5, 24 - gap)], 3, lid)
+    d.polygon([at(40, 0.8), at(60, 0.8), at(62.5, 28), at(37.5, 28)], fill=tape)
+    # The lid closes on a straight edge, so only the bottom is round.
+    d.rounded_rectangle([*at(2, 27), *at(98, 92)], radius=7 * u, fill=box, corners=(one_color, one_color, True, True))
+    if not one_color:
+        d.polygon([at(37.5, 26.9), at(62.5, 26.9), at(62.5, 37), at(50, 32.5), at(37.5, 37)], fill=tape)
+    stroke([(19, 77), (39, 60), (53, 70), (79, 47)], 9, line)
+    stroke([(62, 45), (81, 45), (81, 64)], 9, line)
     return im.resize((size, size), Image.LANCZOS)
 
 
@@ -62,21 +70,22 @@ def rounded(im, radius):
     return out
 
 
-# 1024 store/legacy icon: full-bleed square (stores and launchers apply their own mask).
-icon = sky(1024)
-icon.alpha_composite(plane(1024, (0.5, 0.42), 0.6))
-icon.convert("RGB").save(OUT / "icon.png")
-# Android adaptive icon: only the middle two thirds are sure to show, so the horizon sits higher there.
-inner = Image.new("RGBA", (512, 512), INK + (255,))
-inner.paste(sky(512).resize((512, 450)), (0, 0))
-inner.convert("RGB").save(OUT / "android-icon-background.png")
-plane(512, (0.5, 0.45), 0.42).save(OUT / "android-icon-foreground.png")
-# One color: the two wings need a gap to read as a plane.
-plane(432, (0.49, 0.48), 0.42, far=WHITE).save(OUT / "android-icon-monochrome.png")
-# Notifications: Android uses only the shape.
-plane(96, (0.5, 0.51), 0.84, far=WHITE).save(OUT / "notification-icon.png")
-plane(288, (0.49, 0.51), 0.8).save(OUT / "splash-icon.png")
-fav = rounded(sky(192), 42)
-fav.alpha_composite(plane(192, (0.48, 0.48), 0.74))
-fav.resize((48, 48), Image.LANCZOS).save(OUT / "favicon.png")
-print("ok")
+def full(size, span=0.64):
+    im = background(size)
+    im.alpha_composite(parcel(size, span))
+    return im
+
+
+if __name__ == "__main__":
+    PLAY.mkdir(parents=True, exist_ok=True)
+    # Full-bleed squares: stores and launchers apply their own mask.
+    full(1024).convert("RGB").save(OUT / "icon.png")
+    full(512).convert("RGB").save(PLAY / "icon-512.png")
+    # Android adaptive icon: only the middle two thirds are sure to show.
+    background(512).convert("RGB").save(OUT / "android-icon-background.png")
+    parcel(512, 0.43).save(OUT / "android-icon-foreground.png")
+    parcel(432, 0.43, one_color=True).save(OUT / "android-icon-monochrome.png")
+    # Notifications: Android uses only the shape.
+    parcel(96, 0.92, one_color=True).save(OUT / "notification-icon.png")
+    parcel(288, 0.8).save(OUT / "splash-icon.png")
+    rounded(full(192, 0.7), 42).resize((96, 96), Image.LANCZOS).save(OUT / "favicon.png")

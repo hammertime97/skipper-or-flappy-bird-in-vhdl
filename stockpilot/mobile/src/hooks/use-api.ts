@@ -2,6 +2,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { ApiError } from '@/lib/api';
+import { onDataChanged } from '@/lib/data-changed';
 
 /** Load data each time the screen gains focus; supports pull-to-refresh. */
 export function useApi<T>(load: () => Promise<T>) {
@@ -30,6 +31,7 @@ export function useApi<T>(load: () => Promise<T>) {
   useFocusEffect(
     useCallback(() => {
       void run(false);
+      return onDataChanged(() => void run(false));
     }, [run]),
   );
 

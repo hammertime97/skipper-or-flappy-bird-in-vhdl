@@ -53,7 +53,8 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
-    "test:brain": "tsx --tsconfig tsconfig.json scripts/brain-test/check.mts"
+    "test:brain": "tsx --tsconfig tsconfig.json scripts/brain-test/check.mts",
+    "test:import": "node scripts/import-test/check.cjs && tsx --tsconfig tsconfig.json --import ./scripts/import-test/stubs.mjs scripts/import-test/connect.mts"
   },
   "private": true
 }

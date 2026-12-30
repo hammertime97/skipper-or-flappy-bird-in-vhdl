@@ -6,6 +6,7 @@ import type {
   ImportResult,
   Insights,
   SmartPlan,
+  SyncResult,
   TrendLibrary,
   SampleFile,
   ChatTurn,
@@ -29,6 +30,7 @@ import type { Answer, AskContext } from '@/local/brain/ask';
 import type { FindingReport } from '@/local/brain/findings';
 import type { LeakReport } from '@/local/brain/leaks';
 import type { GoalProgress, MonthCosts, MonthReport } from '@/local/ledger';
+import type { SyncInput } from '@/local/api';
 import type { StoreSettings } from '@/local/settings';
 
 import { ApiError } from './api-error';
@@ -130,7 +132,13 @@ const remoteApi = {
   confirmImport: (
     jobId: number,
     sheets: { index: number; skip?: boolean; kind?: string; mapping?: Record<string, string | null> }[] = [],
+    /** On-phone mode: the linked sheet this file came from. */
+    _src?: string,
   ) => request<ImportResult>('POST', `/import/${jobId}/confirm`, { sheets }),
+  /** The same file read with other columns. */
+  previewImport: (_jobId: number, _sheets: { index: number; kind?: string; mapping?: Record<string, string | null> }[]): Promise<ImportPreview> => Promise.reject(onPhoneOnly()),
+  /** The newest numbers from a connected shop or linked sheet. */
+  syncTables: (_input: SyncInput): Promise<SyncResult> => Promise.reject(onPhoneOnly()),
   setStockCounts: (items: { id: number; stock_qty: number }[]) =>
     request<{ updated: number }>('POST', '/products/stock-counts', { items }),
   setCosts: (items: { id: number; cost_price: number }[]) => request<{ updated: number }>('POST', '/products/costs', { items }),

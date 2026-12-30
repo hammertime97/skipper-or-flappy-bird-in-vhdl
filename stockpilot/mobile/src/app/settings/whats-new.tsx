@@ -3,6 +3,18 @@ import { Spacing } from '@/constants/theme';
 
 const NEWS: { title: string; items: string[] }[] = [
   {
+    title: 'Your real numbers, with less work',
+    items: [
+      'Connect Shopify, WooCommerce or a Google Sheet once: new sales come in by themselves',
+      'Open a sales file with StockPilot straight from your email or downloads',
+      'Reads many more files: old Excel, zip, sheets with a month in each column, other languages',
+      'Wrong column? Change it and see the result before anything is saved',
+      'Cancelled and refunded orders come off again',
+      'Your own numbers replace the demo store, so they never mix',
+      'A new app icon',
+    ],
+  },
+  {
     title: 'Settings, your way',
     items: [
       'Dark mode switch, text size, and what Home shows',

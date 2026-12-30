@@ -23,6 +23,8 @@ export interface User {
   billing: BillingStatus;
   /** On-phone mode only: the seller's own rules (goal, delivery times, suppliers…). */
   settings?: StoreSettings;
+  /** On this phone: the store holds made-up sample numbers. */
+  demo?: boolean;
 }
 
 export type Fulfilment = 'own_stock' | 'dropship';
@@ -189,6 +191,8 @@ export interface Kpi {
 }
 
 export interface Dashboard {
+  /** On this phone: the store holds made-up sample numbers. */
+  demo?: boolean;
   store_name: string;
   currency: string;
   kpis: { '7d': Kpi; '30d': Kpi };
@@ -374,8 +378,20 @@ export interface ImportPreview {
   filename: string;
   sheets: ImportSheet[];
   ready: boolean;
+  /** The store holds a demo's made-up numbers, which make way for these. */
+  replaces_demo?: boolean;
 }
 
+/** What came in from a connected shop or sheet. */
+export interface SyncResult {
+  sales: number;
+  removed: number;
+  products: number;
+  /** The demo store made way for the seller's own numbers. */
+  cleared: boolean;
+  /** The shop's currency when it isn't the one StockPilot shows. */
+  currency: string | null;
+}
 export interface ImportResult {
   sales_added: number;
   duplicates_skipped: number;

@@ -18,6 +18,8 @@ const KEY =
     : Platform.OS === 'ios'
       ? (process.env.EXPO_PUBLIC_REVENUECAT_IOS_KEY ?? '')
       : '';
+/** Built for a store: no test switch between Free and Pro. */
+export const STORE_BUILD = process.env.EXPO_PUBLIC_STORE_BUILD === '1';
 /** Where subscriptions are billed and managed on this phone. */
 export const STORE = Platform.OS === 'ios'
   ? { name: 'the App Store', manage: 'https://apps.apple.com/account/subscriptions', where: 'Settings → your name → Subscriptions', account: 'Apple ID' }

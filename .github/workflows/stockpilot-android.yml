@@ -54,6 +54,16 @@ jobs:
       - name: Check Ask StockPilot, profit leaks and alerts on every sample store
         run: npm run test:brain
 
+      - name: Check that real sales files, linked sheets and connected shops are read right
+        run: npm run test:import
+
+      - name: Find the privacy policy's address
+        # The web page once GitHub Pages is on; until then, the policy's own page on GitHub.
+        run: |
+          page="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
+          if curl -sfo /dev/null "$page/"; then url="$page/privacy.html"; else url="https://github.com/${{ github.repository }}/blob/${{ github.ref_name }}/stockpilot/docs/launch/privacy-policy.md"; echo "::notice::GitHub Pages is off, so the demo and the privacy page aren't online yet."; fi
+          echo "PRIVACY_PAGE=$url" >> "$GITHUB_ENV"
+
       - name: Generate the Android project
         run: npx expo prebuild --platform android --no-install --clean
         env:
@@ -69,13 +79,16 @@ jobs:
           EXPO_PUBLIC_SHARE_URL: ${{ vars.STOCKPILOT_SHARE_URL || format('https://{0}.github.io/{1}/', github.repository_owner, github.event.repository.name) }}
           EXPO_PUBLIC_SUPPORT_EMAIL: ${{ vars.STOCKPILOT_SUPPORT_EMAIL }}
           EXPO_PUBLIC_STORE_URL: ${{ vars.STOCKPILOT_STORE_URL }}
-          EXPO_PUBLIC_PRIVACY_URL: ${{ vars.STOCKPILOT_PRIVACY_URL }}
+          EXPO_PUBLIC_PRIVACY_URL: ${{ vars.STOCKPILOT_PRIVACY_URL || env.PRIVACY_PAGE }}
         run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g"
 
       - name: Collect the APK
         run: |
           cp android/app/build/outputs/apk/release/app-release.apk "$GITHUB_WORKSPACE/StockPilot-test.apk"
           ls -la "$GITHUB_WORKSPACE/StockPilot-test.apk"
+
+      - name: Check it against Google Play's rules
+        run: bash scripts/play-check.sh "$GITHUB_WORKSPACE/StockPilot-test.apk"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -114,6 +127,7 @@ jobs:
         run: |
           npx expo export --platform web --output-dir web-demo
           cp web-demo/index.html web-demo/404.html   # links to any screen open the app
+          CONTACT_EMAIL="${{ vars.STOCKPILOT_SUPPORT_EMAIL }}" node scripts/privacy-page.mjs web-demo/privacy.html
           touch web-demo/.nojekyll
 
       - name: Publish to the gh-pages branch
@@ -128,6 +142,83 @@ jobs:
           git commit -qm "StockPilot web demo from ${GITHUB_SHA::7}"
           git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" gh-pages
           echo "Demo: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
+
+  play-bundle:
+    # The file Google Play takes (.aab): no test switch for Pro, and a version number that goes up with every build.
+    # Signed once the upload key is in the repository's secrets; see stockpilot/docs/launch/play-store-listing.md.
+    # Doesn't hold up the test release.
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: stockpilot/mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space for the native build
+        working-directory: .
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /usr/share/swift "$AGENT_TOOLSDIRECTORY/CodeQL"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: stockpilot/mobile/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install
+        run: npm ci
+
+      - name: Generate the Android project
+        run: |
+          jq '.expo.android.versionCode = ${{ github.run_number }}' app.json > app.tmp && mv app.tmp app.json
+          npx expo prebuild --platform android --no-install --clean
+        env:
+          CI: 1
+
+      - name: Build the bundle
+        working-directory: stockpilot/mobile/android
+        env:
+          EXPO_PUBLIC_STORE_BUILD: "1"
+          EXPO_PUBLIC_REVENUECAT_ANDROID_KEY: ${{ vars.STOCKPILOT_REVENUECAT_ANDROID_KEY }}
+          EXPO_PUBLIC_TRENDS_URL: https://raw.githubusercontent.com/${{ github.repository }}/refs/heads/${{ github.ref_name }}/stockpilot/trends/trend-library.json
+          EXPO_PUBLIC_SHARE_URL: ${{ vars.STOCKPILOT_STORE_URL }}
+          EXPO_PUBLIC_SUPPORT_EMAIL: ${{ vars.STOCKPILOT_SUPPORT_EMAIL }}
+          EXPO_PUBLIC_STORE_URL: ${{ vars.STOCKPILOT_STORE_URL }}
+          EXPO_PUBLIC_PRIVACY_URL: ${{ vars.STOCKPILOT_PRIVACY_URL || format('https://{0}.github.io/{1}/privacy.html', github.repository_owner, github.event.repository.name) }}
+        run: ./gradlew bundleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g"
+
+      - name: Sign it with the upload key
+        env:
+          KEYSTORE: ${{ secrets.STOCKPILOT_UPLOAD_KEYSTORE }}
+          STOREPASS: ${{ secrets.STOCKPILOT_UPLOAD_PASSWORD }}
+          KEYALIAS: ${{ secrets.STOCKPILOT_UPLOAD_ALIAS }}
+        run: |
+          aab="$GITHUB_WORKSPACE/StockPilot-play.aab"
+          cp android/app/build/outputs/bundle/release/app-release.aab "$aab"
+          zip -qd "$aab" 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/MANIFEST.MF' || true
+          if [ -z "$KEYSTORE" ]; then
+            mv "$aab" "$GITHUB_WORKSPACE/StockPilot-play-unsigned.aab"
+            echo "::notice::The Google Play bundle builds, but it isn't signed: no upload key yet."
+          else
+            base64 -d <<< "$KEYSTORE" > "$RUNNER_TEMP/upload.keystore"
+            jarsigner -keystore "$RUNNER_TEMP/upload.keystore" -storepass:env STOREPASS -sigalg SHA256withRSA -digestalg SHA-256 "$aab" "$KEYALIAS" > /dev/null
+            jarsigner -verify "$aab" | tail -2
+            rm -f "$RUNNER_TEMP/upload.keystore"
+          fi
+          ls -la "$GITHUB_WORKSPACE"/*.aab
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StockPilot-play-bundle
+          path: StockPilot-play*.aab
+          retention-days: 30
 
   ios:
     # The iPhone version: compiles for the simulator, installs and opens it. Doesn't hold up the Android release.

@@ -13,7 +13,9 @@ An AI co-pilot for e-commerce and dropshipping sellers, built as an Android app 
 ## What it does
 
 **1. Bring in sales from anywhere, without technical knowledge**
-- Sellers pick where they sell (eBay, Amazon, Shopify, Etsy, TikTok Shop, or their own Excel/Google sheet) and get numbered, one-line steps showing where to click to download their file.
+- Any CSV or Excel file with sales or stock can be picked, opened with StockPilot or shared to it. Sellers who don't have a file yet pick where they sell and get numbered, one-line steps showing where to click to download it.
+- **Connections** (`mobile/src/lib/connect/`, on the phone only, no server): Shopify (their own Dev Dashboard app, GraphQL Admin API), WooCommerce (a Read key) and a linked Google Sheet or file URL update when the app opens. Keys stay in the phone's secure storage. Checked against simulated shops in `npm run test:import`, not yet against live ones.
+- A seller's own data replaces the demo store, and every column can be changed before importing.
 - Upload CSV, Amazon's tab-separated .txt, or Excel (every tab is read, so one workbook can hold both sales and stock).
 - The app recognises the platform from the column names and works out which column is which. If a sheet is unfamiliar, Claude reads the column names; if that still isn't enough, the seller picks columns from plain questions ("Which column is the quantity sold?").
 - Before anything is saved, it shows what it read in plain words ("We found 2,236 items sold across 7 products from 28 Apr to 26 Oct in your eBay file. 62 cancelled orders will be left out.").
@@ -159,7 +161,7 @@ npx expo start
 ```
 Sign up (or tap **Start on this phone**), tap **Import my sales**, pick a platform and **Try a sample file**.
 
-**Android test build (APK).** `.github/workflows/stockpilot-android.yml` builds an APK on every push to the app, installs it on an Android 14 emulator, taps through the app (demo store, forecast, trends, supplier orders, weekly plan, Product Check, Ask, Listing Writer, sample import, a file picked through Android's file picker, reopening the app), and publishes it as a GitHub release (`stockpilot-test-N`) that can be downloaded straight to a phone. The test APK is signed with a debug key, so it is for testing only; Play Store builds go through EAS (step 4 below).
+**Android test build (APK).** `.github/workflows/stockpilot-android.yml` builds an APK on every push to the app, installs it on an Android 14 emulator, taps through the app (demo store, forecast, trends, supplier orders, weekly plan, Product Check, Ask, Listing Writer, sample import, a file picked through Android's file picker, reopening the app), and publishes it as a GitHub release (`stockpilot-test-N`) that can be downloaded straight to a phone. The test APK is signed with a debug key, so it is for testing only. The same workflow also builds the bundle for Google Play (`play-bundle` job) and checks the app against Google Play's rules (`mobile/scripts/play-check.sh`); see `docs/launch/play-store-listing.md`.
 
 ## Running costs
 
@@ -194,7 +196,7 @@ The server is optional: to launch without it, skip step 1 and leave `EXPO_PUBLIC
 - **Fees:** the default fee rates are typical published rates and differ by category, country and plan. Sellers can edit them.
 
 ## What to build next
-- Direct Shopify / eBay / Amazon / TikTok Shop connections (OAuth), so sellers don't have to download files at all
+- Direct eBay / Amazon / Etsy / TikTok Shop connections. Each needs an approved developer account and a server to hold the keys
 - A Monday push notification: "Your plan is ready: 2 products need reordering"
 - Automatic weekly Trend Scout runs for Pro users, with alerts when a new product starts trending
 - An optional on-phone AI (Google's built-in model on phones that have one) that rewrites the instant answers more naturally; the numbers stay the app's own

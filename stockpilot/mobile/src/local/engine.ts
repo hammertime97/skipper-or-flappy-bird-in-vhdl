@@ -18,12 +18,15 @@ export interface Analysis {
   mapping: Record<string, number>;
   missing: string[];
   confident: boolean;
+  guessed?: boolean;
 }
 export interface Extracted {
   orders: { key: string; sku: string; name: string; quantity: number; unit_price: number | null; when: number; order_ref: string; channel: string; import_key: string }[];
   stock: { key: string; sku: string; name: string; stock: number | null; cost: number | null; price: number | null; lead_time_days?: number | null }[];
   skipped_cancelled: number;
   skipped_invalid: number;
+  /** Order numbers that were cancelled or refunded. */
+  cancelled: string[];
 }
 export interface LocalProduct {
   id: number;
@@ -51,8 +54,11 @@ export interface LocalSale {
   when: number;
   channel: string;
   order: string;
-  /** Recorded by hand: how many came off the stock, so undo puts back exactly that. */
+  /** How many came off the stock count, so taking the sale back returns exactly that. */
   took?: number;
+  /** From a linked sheet: which one, and the sale's import key, so a newer version of the sheet replaces it. */
+  src?: string;
+  key?: string;
 }
 export interface LocalStore {
   products: LocalProduct[];
@@ -65,6 +71,10 @@ export interface LocalStore {
   costs?: Record<string, MonthCosts>;
   user: { niche: string; market: string; currency: string; store_name: string; fees: Record<string, { pct: number; fixed: number }>; settings?: StoreSettings };
   lastImport?: LastImport | null;
+  /** Made-up numbers from a sample: cleared when the seller brings their own. */
+  demo?: boolean;
+  /** Linked sheets: the stock and prices they had last time, so only what changed there changes here. */
+  sheets?: Record<string, Record<string, string>>;
 }
 
 export const Engine = (globalThis as any).Engine as {

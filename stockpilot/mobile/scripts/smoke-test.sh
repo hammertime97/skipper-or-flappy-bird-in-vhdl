@@ -49,6 +49,15 @@ type_into() { # tap the field labelled or hinted $1 and type $2
   tap "$1" 1; adb shell input text "$(printf %s "$2" | sed 's/ /%s/g')"; sleep 1; hide_keyboard
 }
 
+close_reveal() { # the first real numbers open the reveal: close it
+  for _ in $(seq 1 15); do
+    dump
+    python3 "$HERE/ui.py" center "$OUT/ui.xml" "See my dashboard" >/dev/null && return 0
+    if python3 "$HERE/ui.py" center "$OUT/ui.xml" "Close" >/dev/null; then shot "$1"; screen "Reveal after import"; tap "Close" 3; return 0; fi
+    sleep 1
+  done
+}
+
 adb install -r "$APK" || fail "install failed"
 adb logcat -c
 adb shell am start -n "$PKG/.MainActivity" || fail "could not start"
@@ -129,30 +138,55 @@ dump; if python3 "$HERE/ui.py" center "$OUT/ui.xml" "e.g. 3000" >/dev/null; then
 tap "Save" 3; shot goal; screen "Goal, tax and costs"; adb shell input keyevent KEYCODE_BACK; sleep 2
 tap "Stock and reordering" 5; seek "to order"; tap "An order lasts: 4 weeks" 4; alive; shot stock-rules; screen "Stock rules"; tap "An order lasts: 2 weeks" 3; adb shell input keyevent KEYCODE_BACK; sleep 2
 tap "Appearance" 3; tap "Theme: Same as phone" 2; adb shell input keyevent KEYCODE_BACK; sleep 2
-tap "Import sales or stock" 3; expect "Where do you sell?" 20
+tap "Import sales or stock" 3; expect "Bring in your sales" 20; shot import; screen "Import"
 tap "Amazon" 3; tap "No file yet? Try a sample" 10; seek "Looks right: import" 5; shot import-preview; screen "Import preview"
-tap "Looks right: import" 2; tap "Add them" 8; seek "See my dashboard" 3; alive; shot import-done; screen "Import done"
+tap "Looks right: import" 6; close_reveal amazon-reveal; seek "See my dashboard" 3; alive; shot import-done; screen "Import done"
 # Pick a real file through Android's file picker (best effort: the picker's layout differs by Android version).
-printf 'Date,Product,Qty,Price\n2026-10-20,Phone test mug,2,9.99\n2026-10-21,Phone test mug,1,9.99\n' > "$OUT/phone-test.csv"
+day() { date -u -d "$1 days ago" +%Y-%m-%d; }
+printf 'Date,Product,Qty,Price\n%s,Phone test mug,2,9.99\n%s,Phone test mug,1,9.99\n' "$(day 4)" "$(day 3)" > "$OUT/phone-test.csv"
 adb push "$OUT/phone-test.csv" /sdcard/Download/phone-test.csv >/dev/null
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/phone-test.csv >/dev/null 2>&1
-tap "Upload another file" 3; tap "My own spreadsheet" 3; tap "I have my file: choose it" 5; shot picker
+tap "Upload another file" 3; tap "Choose a file" 5; shot picker
 picked=no
 for target in "phone-test.csv" "Show roots" "Downloads" "phone-test.csv"; do
   dump
   if python3 "$HERE/ui.py" center "$OUT/ui.xml" "$target" >/dev/null; then tap "$target" 3; [ "$target" = phone-test.csv ] && picked=yes && break; fi
 done
 if [ "$picked" = yes ]; then
-  seek "Looks right: import" 5; screen "Own file preview"; tap "Looks right: import" 6; seek "See my dashboard" 3; shot own-file-done; screen "Own file imported"
+  seek "Looks right: import" 5; screen "Own file preview"; seek "This replaces the demo store" 1; tap "Looks right: import" 6; close_reveal own-reveal; seek "See my dashboard" 3; shot own-file-done; screen "Own file imported"
 else
   echo "NOTE: could not drive the system file picker on this emulator; skipped the own-file step."; screen "Picker"; adb shell input keyevent KEYCODE_BACK; sleep 2
 fi
 alive
 # Reopen the app: on-phone data must still be there.
 adb shell am force-stop "$PKG"; sleep 2; adb shell am start -n "$PKG/.MainActivity"
-expect "Profit after fees" 90; seek "This week’s plan"; shot reopened; screen "After reopening"
+expect "Profit after fees" 90; [ "$picked" = yes ] && seek "Phone test mug"; shot reopened; screen "After reopening"
+# Opening a file from another app ("Open with"), and sharing one to StockPilot: both land on the check screen.
+printf 'Date,Product,Qty,Price\n%s,Emailed lamp,3,24.50\n' "$(day 2)" > "$OUT/emailed.csv"
+adb push "$OUT/emailed.csv" /sdcard/Download/emailed.csv >/dev/null
+adb shell content call --uri content://media --method scan_file --arg /sdcard/Download/emailed.csv >/dev/null 2>&1
+adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/emailed.csv >/dev/null 2>&1; sleep 2
+file_id=$(adb shell "content query --uri content://media/external/file --projection _id:_display_name" | grep emailed.csv | grep -oE '_id=[0-9]+' | cut -d= -f2 | tail -1)
+echo "emailed.csv is content://media/external/file/$file_id"
+open_from_outside() { # $1 = name, the rest = the intent
+  local name="$1"; shift
+  adb shell am start "$@" --grant-read-uri-permission -n "$PKG/.MainActivity"; sleep 6; alive; shot "$name"; screen "$name"
+  if locate_el "Looks right: import" >/dev/null; then echo "OUTSIDE FILE OK: $name"; else echo "OUTSIDE FILE NOT READ: $name"; fi
+}
+if [ -n "$file_id" ]; then
+  uri="content://media/external/file/$file_id"
+  open_from_outside share -a android.intent.action.SEND -t text/csv --eu android.intent.extra.STREAM "$uri"
+  open_from_outside open-with -a android.intent.action.VIEW -d "$uri" -t text/csv
+  if locate_el "Looks right: import" >/dev/null; then tap "Looks right: import" 6; close_reveal open-with-reveal; seek "See my dashboard" 3; tap "See my dashboard" 3; else adb shell input keyevent KEYCODE_BACK; sleep 2; fi
+fi
+adb shell am force-stop "$PKG"; sleep 2; adb shell am start -n "$PKG/.MainActivity"; expect "Profit after fees" 90
+# Connections: the screens open, and a wrong address is explained instead of crashing.
+to_top "Settings"; tap "Settings" 3; tap "Connected shops and sheets" 3; expect "WooCommerce" 20; shot connections
+tap "Google Sheet or file link" 3; type_into "https://docs.google.com/" "https://raw.githubusercontent.com/hammertime97/nothing-here/main/no.csv"; tap "Read my sheet" 6; alive; shot link-wrong; screen "Wrong link"
+adb shell input keyevent KEYCODE_BACK; sleep 2; tap "Shopify" 3; seek "Copy the access scopes"; tap "Copy the access scopes" 1; alive; shot connect-shopify; screen "Connect Shopify"
+adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_BACK; sleep 2
 # Excel through the importer (SheetJS on the phone).
-tap "Home" 3; to_top "Settings"; tap "Settings" 3; tap "Import sales or stock" 3; expect "Where do you sell?" 20
+tap "Home" 3; to_top "Settings"; tap "Settings" 3; tap "Import sales or stock" 3; expect "Bring in your sales" 20
 tap "My own spreadsheet" 3; tap "No file yet? Try a sample" 8; seek "Looks right: import" 5; screen "Excel preview"
 tap "Looks right: import" 2; tap "Add them" 6; seek "See my dashboard" 3; alive; shot excel-done; screen "Excel imported"
 tap "See my dashboard" 3; seek "Profit after fees" 5

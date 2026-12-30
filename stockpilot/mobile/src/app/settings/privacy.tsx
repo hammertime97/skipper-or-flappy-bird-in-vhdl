@@ -55,7 +55,8 @@ export default function PrivacySettings() {
               `Your products, sales and costs are stored only ${place}. We can’t see them.`,
               'No account, no ads and no tracking.',
               'Buyers’ names and addresses in your files are never saved.',
-              'The app goes online only to get the latest trends list and to check a Pro subscription.',
+              'The app goes online only for the trends list, a Pro subscription, and the shops and sheets you connect yourself.',
+              'Shop keys are kept in your phone’s secure storage.',
             ]}
           />
         </Card>

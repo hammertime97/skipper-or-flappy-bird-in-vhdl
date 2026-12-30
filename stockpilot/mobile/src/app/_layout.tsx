@@ -86,6 +86,8 @@ function RootStack() {
             <Stack.Screen name="ai/assistant" options={{ title: 'Ask StockPilot' }} />
             <Stack.Screen name="ai/listing" options={{ title: 'Listing Writer' }} />
             <Stack.Screen name="import" options={{ title: 'Import your sales' }} />
+            <Stack.Screen name="connect/index" options={{ title: 'Connected shops and sheets' }} />
+            <Stack.Screen name="connect/[kind]" options={{ title: 'Connect' }} />
             <Stack.Screen name="reveal" options={{ headerShown: false, animation: 'fade' }} />
             <Stack.Screen name="paywall" options={{ title: 'StockPilot Pro', presentation: 'modal' }} />
             <Stack.Screen name="money" options={{ title: 'Money report' }} />

@@ -1,8 +1,8 @@
 # StockPilot Privacy Policy
 
-*Last updated: [date you publish it]*
+*Last updated: 30 December 2026*
 
-StockPilot ("the app") is made by [your name or company] ("we"). This policy explains what happens to your information when you use the app. Google Play requires it to be available at a public web address.
+StockPilot ("the app") is made by the StockPilot developer named on its app store page ("we"). This policy explains what happens to your information when you use the app.
 
 ## The short version
 
@@ -20,7 +20,8 @@ StockPilot ("the app") is made by [your name or company] ("we"). This policy exp
 
 ## When the app uses the internet
 
-- **Trends list:** about once a day the app downloads the latest list of trending products (a plain file hosted on [GitHub / your website]). The request is like opening a web page: the host sees your IP address in its normal server logs. No store data is sent.
+- **Trends list:** about once a day the app downloads the latest list of trending products (a plain file hosted on GitHub). The request is like opening a web page: the host sees your IP address in its normal server logs. No store data is sent.
+- **Shops and sheets you connect:** if you connect Shopify, WooCommerce or a Google Sheet, your phone reads your orders, products and stock straight from there, over an encrypted connection. It never asks for customer names, addresses or emails. The keys you enter are kept in your phone's secure storage, are sent only to that shop, and are not in backups. Nothing passes through us. Disconnecting removes the key from your phone.
 - **Subscriptions:** if you buy StockPilot Pro, Google Play (Android) or the App Store (iPhone) handles the payment. The app uses RevenueCat to check whether your account has an active subscription. RevenueCat receives an anonymous app user ID and your purchase details. It doesn't receive your sales data. See [Google's privacy policy](https://policies.google.com/privacy), [Apple's privacy policy](https://www.apple.com/legal/privacy/) and [RevenueCat's privacy policy](https://www.revenuecat.com/privacy).
 - **Notifications:** if you turn them on, the app schedules its weekly digest and reminders on your phone. There is no push server: nothing about you or your store is sent anywhere to make them work.
 - **Sharing, exports and backups:** when you tap Send order, Share this plan, Export to spreadsheet or Save a backup, the app opens your phone's share sheet. What you share, and with whom, is your choice.
@@ -30,11 +31,11 @@ StockPilot ("the app") is made by [your name or company] ("we"). This policy exp
 - No advertising, and no advertising IDs.
 - No analytics or tracking tools.
 - No selling or renting of data.
-- No access to your contacts, photos, location, camera or microphone. Files are read only when you pick them.
+- No access to your contacts, photos, location, camera or microphone. Files are read only when you pick them, open them with StockPilot or share them to it.
 
 ## Deleting your data
 
-- Settings → Export, undo and delete → **Delete everything on this phone** removes all products, sales, settings and saved forecasts.
+- Settings → Export, undo and delete → **Delete everything on this phone** removes all products, sales, settings, saved forecasts and connected shops.
 - Uninstalling the app also deletes everything it stored.
 - To cancel a subscription, use Google Play → Payments & subscriptions (Android) or Settings → your name → Subscriptions (iPhone).
 
@@ -48,4 +49,4 @@ If this policy changes, we'll update the date at the top and the policy at this 
 
 ## Contact
 
-Questions: [your contact email]
+Questions: [ask on our support page](https://github.com/hammertime97/skipper-or-flappy-bird-in-vhdl/issues)

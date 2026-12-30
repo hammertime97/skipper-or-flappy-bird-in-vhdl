@@ -15,7 +15,10 @@ const TOPICS: { title: string; items: Item[] }[] = [
     items: [
       { q: 'How do I get my sales in?', a: 'Pick where you sell and we show you where to tap to download your orders file. Choose the file, check it looks right, and you’re done. Files you add again never count twice.', go: ['Import my sales', '/import'] },
       { q: 'What should I add first?', a: 'Your sales, then what you pay for each product, then your stock counts. Costs make the profit right; counts make the reorder dates right.', go: ['Stock and costs', '/stock-counts'] },
-      { q: 'How often should I import?', a: 'Once a week is enough for most stores. Your stock counts go down by themselves with each file.' },
+      { q: 'Can it update by itself?', a: 'Yes, with a Google Sheet, Shopify or WooCommerce. Connect it once, and StockPilot looks for new sales when you open the app.', go: ['Connect', '/connect'] },
+      { q: 'Can I connect eBay, Amazon, Etsy or TikTok Shop?', a: 'Not yet: they only let approved companies in, through a server. Until then, download their file and open it with StockPilot. It takes about 2 minutes.', go: ['Show me where', '/import'] },
+      { q: 'How often should I import a file?', a: 'Once a week is enough for most stores. Your stock counts go down by themselves with each file.' },
+      { q: 'It can’t read my file', a: 'Check that the first row has headings like Date, Product, Quantity and Price. In Excel, choose Save as → CSV and try that one. You can also tell us which column is which before you import.', go: ['Try again', '/import'] },
     ],
   },
   {
@@ -38,7 +41,7 @@ const TOPICS: { title: string; items: Item[] }[] = [
   {
     title: 'Your data',
     items: [
-      { q: 'Who can see my numbers?', a: 'Only you. They’re stored on your phone and never sent to us. You can also lock the app and hide amounts.', go: ['Privacy and lock', '/settings/privacy'] },
+      { q: 'Who can see my numbers?', a: 'Only you. They’re stored on your phone and never sent to us. A connected shop talks straight to your phone. You can also lock the app and hide amounts.', go: ['Privacy and lock', '/settings/privacy'] },
       { q: 'I’m getting a new phone', a: 'Save a backup on the old phone and send yourself the file. On the new one, install StockPilot and tap Restore.', go: ['Backup and restore', '/settings/backup'] },
       { q: 'I imported the wrong file', a: 'Undo the last import. Its sales and new products go away, and your stock goes back.', go: ['Undo an import', '/settings/data'] },
     ],

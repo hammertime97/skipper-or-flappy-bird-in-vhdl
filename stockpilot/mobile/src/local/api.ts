@@ -19,6 +19,7 @@ import type {
   ProductDetail,
   SampleFile,
   SmartPlan,
+  SyncResult,
   TrendLibrary,
   User,
 } from '@/lib/types';
@@ -32,6 +33,7 @@ import { Engine as E, ENGINE_CONFIG as CFG, type Analysis, type Extracted, type 
 import { closeOrder, goalProgress, moneyReport, orders, placeOrder, receiveByHand, setMonthCosts } from './ledger';
 import { alertKind, saveSettings, settingsOf } from './settings';
 import * as storage from './store';
+import { onlyChanges, orderMark, removeOrders, removeSales, skipLookedAfter } from './sync';
 import { beforeImport, rememberImport, undoImport } from './undo';
 
 // How many products get forecasts, reorder dates and supplier orders (best sellers first). Pro: three times Free.
@@ -116,11 +118,28 @@ const PLANS: BillingStatus['plans'] = {
 /** Let the screen draw between slices of heavy work. */
 const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
+/** Names of the sample stores, to recognise a demo opened by an older version. */
+const DEMO_STORES = ['RetroLoot (sample)', 'Kitchen Nook (sample)', 'Iron & Oak Fitness (sample)', 'Little Gem Studio (sample)', 'GlowLab (sample)', 'Bloom & Bark (sample)', 'Urban Nest Home & Tech (sample)'];
+
+/** What a connection hands over: a linked sheet's file, or a shop's orders and products as tables. */
+export interface SyncInput {
+  id: string;
+  name: string;
+  file?: { name: string; data: ArrayBuffer };
+  sheets?: Overrides;
+  platform?: 'shopify' | 'woocommerce';
+  tables?: { sheet: string; rows: Row[] }[];
+  /** Every order number read, also cancelled ones. */
+  refs?: string[];
+  shop?: { name: string; currency: string };
+}
+
 interface Job {
   filename: string;
   tables: { sheet: string; rows: Row[]; a: Analysis; x: Extracted | null }[];
   shift: number; // samples: move dates so the newest sale is yesterday
 }
+type Overrides = { index: number; kind?: string; mapping?: Record<string, string | null> }[];
 
 export interface LocalHandle {
   api: RemoteApi;
@@ -238,14 +257,14 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
   const billing = (): BillingStatus => ({ plan, plan_expires_at: null, ai_calls_used: 0, ai_calls_limit: 0, product_limit: limit(), plans: PLANS });
   const me = (): User => ({
     id: 0, email: saved.email || 'On this phone', store_name: store.user.store_name, niche: store.user.niche,
-    target_market: store.user.market, currency: store.user.currency || 'USD', billing: billing(), settings: settingsOf(store),
+    target_market: store.user.market, currency: store.user.currency || 'USD', billing: billing(), settings: settingsOf(store), demo: isDemo(),
   });
 
   function dashboard(): Dashboard {
     const d = E.dashboard(store, wallNow());
     const out = (ps: LocalProduct[]) => ps.map((p) => productOut(p, d.stats[p.id]));
     return {
-      store_name: store.user.store_name, currency: store.user.currency || 'USD', kpis: d.kpis, daily: d.daily, channels: d.channels,
+      store_name: store.user.store_name, currency: store.user.currency || 'USD', demo: isDemo(), kpis: d.kpis, daily: d.daily, channels: d.channels,
       inventory: d.inventory, todo: d.todo, top_sellers: out(d.top_sellers), low_stock: out(d.low_stock), dead_stock: out(d.dead_stock),
     };
   }
@@ -265,6 +284,22 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
   }
 
   // ---------------------------------------------------------------- import
+  /** The store holds a sample's made-up numbers, not the seller's own. */
+  function isDemo(): boolean {
+    if (store.demo !== undefined) return store.demo;
+    // Demo stores from before this was kept: opened from "Just look around", with nothing uploaded since.
+    return !!store.products.length && !store.lastImport && DEMO_STORES.includes(store.user.store_name);
+  }
+
+  /** The seller's own numbers never mix with made-up ones: the demo store makes way, their settings stay. */
+  function leaveDemo(): boolean {
+    if (!isDemo()) return false;
+    const { settings, ...user } = store.user;
+    store = E.newStore();
+    store.user = { ...store.user, currency: user.currency, market: user.market, fees: user.fees, ...(settings ? { settings: { ...settings, suppliers: {} } } : {}) };
+    return true;
+  }
+
   function shifted(x: Extracted & { first?: number | null; last?: number | null }, shift: number): Extracted {
     if (!shift) return x;
     for (const o of x.orders) o.when += shift;
@@ -313,7 +348,7 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
     const id = nextJob++;
     jobs.set(id, { filename, tables, shift });
     const sheets = tables.map(sheetPreview);
-    return { job_id: id, filename, sheets, ready: sheets.some((s) => s.ready) };
+    return { job_id: id, filename, sheets, ready: sheets.some((s) => s.ready), replaces_demo: isDemo() };
   }
 
   async function sampleTables(key: string) {
@@ -334,7 +369,7 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
     return { s, tables, shift };
   }
 
-  function applyJob(job: Job, overrides: { index: number; kind?: string; mapping?: Record<string, string | null> }[] = []): ImportResult {
+  function withOverrides(job: Job, overrides: Overrides) {
     for (const o of overrides) {
       const t = job.tables[o.index];
       if (!t) continue;
@@ -344,16 +379,36 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
         else if (t.a.columns.includes(col)) mapping[role] = t.a.columns.indexOf(col);
       }
       const kind = (o.kind === 'stock' || o.kind === 'orders' ? o.kind : t.a.kind) as Analysis['kind'];
-      t.a = { ...t.a, kind, mapping, missing: E.missingFor(kind, mapping) };
+      t.a = { ...t.a, kind, mapping, missing: E.missingFor(kind, mapping), guessed: false };
       t.x = t.a.missing.length ? null : shifted(E.extract(t.rows, t.a), job.shift);
     }
+  }
+
+  /** `src`: the linked sheet this comes from. What it sent before makes way for what it says now. */
+  function applyJob(job: Job, overrides: Overrides = [], src?: string): ImportResult {
+    withOverrides(job, overrides);
     const ok = job.tables.filter((t) => !t.a.missing.length && t.x).map((t) => ({ a: t.a, x: t.x as Extracted }));
     if (!ok.length) throw new ApiError('Pick the missing columns first.', 400, 'import_error');
     // A sale stamped a few hours ahead (another time zone) happened by now.
     const now = wallNow();
     for (const { x } of ok) for (const o of x.orders) if (o.when >= now) o.when = now - 1000;
+    let again = 0, gone = 0;
+    for (const { a, x } of ok) {
+      if (a.kind !== 'orders') continue;
+      again += skipLookedAfter(store, a.platform, x);
+      // Imported before, cancelled or refunded since.
+      gone += removeOrders(store, a.platform, new Set(x.cancelled));
+    }
+    if (src) onlyChanges(store, src, ok.map((t) => t.x));
     const was = beforeImport(store);
     const res = E.applyImport(store, ok, now);
+    res.duplicates_skipped += again;
+    if (again) res.summary.push(`Skipped ${again.toLocaleString('en-US')} ${again === 1 ? 'sale' : 'sales'} your connected shop already sent.`);
+    if (gone) res.summary.push(`Took out ${gone.toLocaleString('en-US')} ${gone === 1 ? 'sale' : 'sales'} that got cancelled or refunded.`);
+    if (src) {
+      const keys = [...store.keys].slice(was.keys.size);
+      store.sales.slice(was.sales).forEach((s, i) => Object.assign(s, { src, key: keys[i] }));
+    }
     const { leadDays } = settingsOf(store);
     if (leadDays !== 7) {
       const fromFile = new Set(ok.flatMap(({ x }) => x.stock.filter((r) => r.lead_time_days != null).map((r) => r.key.toUpperCase())));
@@ -483,6 +538,7 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
       changed();
       return { updated: ps.length };
     },
+    syncTables: (input) => sync(input),
     lastImport: async () => {
       const u = store.lastImport;
       return u ? { file: u.file, at: new Date(u.at).toISOString(), sales: u.count, products: u.created.length } : null;
@@ -592,12 +648,24 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
       sampleFor.set(preview.job_id, s);
       return preview;
     },
-    confirmImport: async (jobId, sheets = []) => {
+    previewImport: async (jobId, sheets) => {
       const job = jobs.get(jobId);
       if (!job) throw new ApiError('This upload has expired. Please choose the file again.', 400, 'import_error');
-      const res = applyJob(job, sheets);
-      const s = sampleFor.get(jobId);
+      withOverrides(job, sheets);
+      const out = job.tables.map(sheetPreview);
+      return { job_id: jobId, filename: job.filename, sheets: out, ready: out.some((s) => s.ready), replaces_demo: isDemo() };
+    },
+    confirmImport: async (jobId, sheets = [], src) => {
+      const job = jobs.get(jobId);
+      if (!job) throw new ApiError('This upload has expired. Please choose the file again.', 400, 'import_error');
+      withOverrides(job, sheets);
+      if (!job.tables.some((t) => t.x)) throw new ApiError('Pick the missing columns first.', 400, 'import_error');
+      const s = sampleFor.get(jobId), empty = !store.products.length, cleared = leaveDemo();
+      const res = applyJob(job, [], src);
+      if (cleared && !s) res.summary.push('Cleared the demo store: from here it’s your own numbers.');
       if (s) nameStoreAfter(s);
+      if (!s) store.demo = false;
+      else if (empty || cleared) store.demo = true;
       jobs.delete(jobId);
       changed();
       return res;
@@ -693,6 +761,7 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
       applyJob({ filename: 'demo', tables, shift });
       nameStoreAfter(s);
       store.lastImport = null; // a demo store is replaced, not undone
+      store.demo = true;
       changed();
       return { products: E.activeProducts(store).length, sales: store.sales.length };
     },
@@ -728,6 +797,47 @@ export async function startLocal(email = ''): Promise<LocalHandle> {
     reports: async () => [],
   };
   const sampleFor = new Map<number, SampleBundle>();
+
+  /** The newest version of a linked sheet, or what changed in a connected shop. */
+  async function sync(input: SyncInput): Promise<SyncResult> {
+    const tables = input.file
+      ? readFile(input.file.name, input.file.data)
+      : input.tables!.filter((t) => t.rows.length > 1).map((t) => ({ ...t, a: E.analyse(t.rows), x: null as Extracted | null }));
+    await extractAll(tables, 0);
+    const job: Job = { filename: input.name, tables, shift: 0 };
+    const cleared = leaveDemo(), last = store.lastImport ?? null, first = !store.products.length, sales = store.sales.length;
+    if (input.shop) {
+      if (!store.user.store_name) store.user.store_name = input.shop.name.slice(0, 60);
+      if (first && (CURRENCIES as readonly string[]).includes(input.shop.currency)) store.user.currency = input.shop.currency;
+    }
+    let removed = 0;
+    if (input.file) {
+      withOverrides(job, input.sheets ?? []);
+      const had = store.sales.some((s) => s.src === input.id);
+      if (had && !job.tables.some((t) => t.x?.orders.length)) throw new ApiError('The sheet has no sales in it any more, so we kept the numbers you had.', 400, 'import_error');
+      removed = removeSales(store, (s) => s.src === input.id);
+      applyJob(job, [], input.id);
+    } else {
+      // An order that changed (part refunded, cancelled) comes in again as it is now.
+      removed = removeOrders(store, input.platform!, new Set(input.refs));
+      for (const ref of input.refs ?? []) store.keys.delete(orderMark(input.platform!, ref));
+      // Sales first: the shop's own stock count already has them off.
+      for (const kind of ['orders', 'stock']) {
+        const part = tables.filter((t) => t.a.kind === kind && t.x);
+        if (part.length) applyJob({ ...job, tables: part });
+      }
+      for (const ref of input.refs ?? []) store.keys.add(orderMark(input.platform!, ref));
+    }
+    // "Undo last import" stays with the file the seller picked themselves.
+    store.lastImport = last;
+    store.demo = false;
+    changed();
+    const cur = store.user.currency || 'USD';
+    return {
+      sales: Math.max(0, store.sales.length - sales), removed, products: E.activeProducts(store).length, cleared,
+      currency: input.shop && input.shop.currency && input.shop.currency !== cur ? input.shop.currency : null,
+    };
+  }
 
   /** The newest trends list we have: downloaded (when online), else the last download, else the one in the app. */
   async function latestTrends(): Promise<typeof CFG.trend_library> {

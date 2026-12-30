@@ -41,8 +41,11 @@ ROLE_SYNONYMS: dict[str, list[str]] = {
     "date": [
         "saledate", "purchasedate", "createdat", "createdtime", "orderdate", "datepaid", "paidondate", "paidat",
         "paidtime", "orderedon", "date", "solddate", "orderplaceddate", "ordercreatedtime", "transactiondate", "dateordered",
+        "soldon", "dateofsale", "datesold", "orderplaced", "placedon", "datecreated", "createddate", "createdon", "completedat",
+        "invoicedate", "timestamp", "datetime",
         # German, Spanish, French, Italian, Dutch
         "datum", "bestelldatum", "verkaufsdatum", "fecha", "fechadepedido", "datedecommande", "datadellordine", "data", "besteldatum",
+        "fechadeventa", "datedevente", "datavendita", "datadavenda", "datadopedido",
     ],
     "order_id": [
         "ordernumber", "amazonorderid", "orderid", "salesrecordnumber", "orderno", "order",
@@ -60,11 +63,14 @@ ROLE_SYNONYMS: dict[str, list[str]] = {
         "item", "description", "listingtitle", "name",
         "produkt", "artikel", "artikelname", "bezeichnung", "producto", "articulo", "produit", "article", "prodotto",
         "articolo", "naam",
+        "producttitle", "itemdescription", "productdescription", "listingname", "artikelbezeichnung", "nombredelproducto",
+        "nombreproducto", "nomeprodotto", "nomedoproduto", "nomeproduto", "produto", "nomduproduit", "nomproduit", "productnaam",
     ],
     "quantity": [
         "quantity", "lineitemquantity", "qty", "quantitypurchased", "quantityordered", "itemssold", "unitssold",
         "units", "quantitysold", "soldquantity", "qtysold",
         "menge", "anzahl", "stuck", "cantidad", "unidades", "quantite", "quantita", "aantal",
+        "qtyordered", "itemquantity", "numberofitems", "pcs", "pieces", "unidadesvendidas", "quantidade", "pezzi", "stuks",
     ],
     "unit_price": [
         "soldfor", "lineitemprice", "price", "skuunitoriginalprice", "unitprice", "itemprice", "saleprice",
@@ -72,10 +78,12 @@ ROLE_SYNONYMS: dict[str, list[str]] = {
         "yourprice", "retailprice",
         "preis", "einzelpreis", "stuckpreis", "verkaufspreis", "precio", "preciounitario", "prix", "prixunitaire", "prezzo",
         "prezzounitario", "prijs",
+        "preco", "precounitario", "precodevenda", "preciodeventa", "prezzodivendita", "prixdevente",
     ],
     "line_total": [
         "itemtotal", "skusubtotalafterdiscount", "skusubtotalbeforediscount", "linetotal", "netsales",
         "total", "totalprice", "amount", "revenue", "sales",
+        "grosssales", "nrevenue", "totalsales", "gesamtpreis", "importe", "montant", "importo", "valortotal",
     ],
     "status": ["orderstatus", "status", "itemstatus", "financialstatus", "orderstate"],
     "channel": ["saleschannel", "source", "channel", "marketplace", "platform"],
@@ -136,6 +144,13 @@ PLATFORM_NAMES = {
     "woocommerce": "WooCommerce",
     "spreadsheet": "your spreadsheet",
 }
+
+# Words that make a heading mean something else ("Shipping price", "Customer name", "Last updated").
+NOT_LOOSE = re.compile(
+    r"ship|tax|discount|fee|customer|buyer|client|billing|refund|phone|email|address|currency|status|updat|expir|deliver|due"
+    r"|birth|total|number|user|store|shop"
+)
+LOOSE_ROLES = ("date", "name", "quantity", "unit_price", "stock")
 
 # Amazon's "item-price" is the price for the whole line (all units), not per unit.
 LINE_TOTAL_PRICE_PLATFORMS = {"amazon"}
@@ -274,6 +289,13 @@ def find_header(rows: list[list[str]]) -> int:
         hits = _row_role_hits(r)
         if hits > best_hits:
             best_i, best_hits = i, hits
+    if best_hits >= 2:
+        return best_i
+    # Unusual headings ("Which item", "Sold on what date"): the row that comes closest.
+    for i, r in enumerate(rows[:15]):
+        hits = sum(1 for c in r if len(c) < 40 and any(_loose(norm(c), s) for role in LOOSE_ROLES for s in ROLE_SYNONYMS[role]))
+        if hits > best_hits:
+            best_i, best_hits = i, hits
     return best_i
 
 
@@ -350,12 +372,27 @@ def map_columns(headers: list[str], platform: str = "spreadsheet") -> dict[str, 
                 mapping[role] = idx
                 used.add(idx)
                 break
+    # Last, the word anywhere in the heading ("Which product", "How many units").
+    if platform == "spreadsheet":
+        for role in LOOSE_ROLES:
+            if role in mapping:
+                continue
+            for syn in ROLE_SYNONYMS[role]:
+                idx = next((i for i, h in enumerate(normed) if i not in used and _loose(h, syn)), None)
+                if idx is not None:
+                    mapping[role] = idx
+                    used.add(idx)
+                    break
     return mapping
+
+
+def _loose(h: str, syn: str) -> bool:
+    return len(syn) >= 4 and (h.startswith(syn) or (syn in h and not NOT_LOOSE.search(h)))
 
 
 def required_roles(kind: str) -> list[str]:
     if kind == "orders":
-        return ["date", "quantity"]
+        return ["date"]  # without a quantity column, every row is 1 sold
     return ["stock"]
 
 
@@ -368,6 +405,7 @@ def analyse(rows: list[list[str]]) -> Analysis:
     mapping = map_columns(headers, platform)
     if platform == "shopify":
         mapping.pop("line_total", None)  # Shopify's "Total" is the whole order, not one line
+        mapping.pop("channel", None)  # and its "Source" is "web" or "pos"
     if kind is None:
         # Most uploads are sales files: only call it a stock list when it has stock or cost columns and no dates.
         kind = "stock" if ("stock" in mapping or "cost" in mapping) and "date" not in mapping else "orders"
@@ -385,47 +423,75 @@ def analyse(rows: list[list[str]]) -> Analysis:
 # Turning rows into records
 # ---------------------------------------------------------------------------------------------
 
-_DATE_FORMATS = [
-    "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d", "%Y/%m/%d",
-    "%d/%m/%Y %H:%M:%S", "%d/%m/%Y %H:%M", "%d/%m/%Y", "%m/%d/%Y %H:%M:%S", "%m/%d/%Y %H:%M", "%m/%d/%Y",
-    "%m/%d/%y", "%d/%m/%y", "%d-%m-%Y", "%d.%m.%Y", "%b %d, %Y", "%d %b %Y", "%b-%d-%y", "%d-%b-%y",
-    "%B %d, %Y", "%d %B %Y", "%d-%b-%Y", "%d-%B-%Y", "%m/%d/%Y %I:%M:%S %p", "%m/%d/%Y %I:%M %p", "%d/%m/%Y %I:%M:%S %p",
-]
+# Month names in the languages the headings come in, by their first letters.
+_MONTHS = {
+    "jan": 1, "ene": 1, "gen": 1, "feb": 2, "fev": 2, "mar": 3, "mrt": 3, "maa": 3, "apr": 4, "abr": 4, "avr": 4, "may": 5,
+    "mai": 5, "mei": 5, "mag": 5, "jun": 6, "juin": 6, "giu": 6, "jul": 7, "juil": 7, "lug": 7, "aug": 8, "ago": 8, "aou": 8,
+    "sep": 9, "set": 9, "oct": 10, "okt": 10, "out": 10, "ott": 10, "nov": 11, "dec": 12, "dez": 12, "dic": 12,
+}
+_TIME = re.compile(r"(?:[T\s,]|^)(\d{1,2}):(\d{2})(?::(\d{2})(?:[.,]\d+)?)?\s*(?:([ap])\.?\s?m\b)?", re.I)
+_TZ_SUFFIX = re.compile(r"(\s*(PST|PDT|EST|EDT|CST|CDT|MST|MDT|GMT|UTC|BST|CET|CEST|AEST|AEDT|Z)|\s+[+-]\d{2}:?\d{2})$", re.I)
 
-_TZ_SUFFIX = re.compile(r"\s*(PST|PDT|EST|EDT|CST|CDT|MST|MDT|GMT|UTC|BST|CET|CEST|AEST|AEDT)$", re.I)
+
+def _month_of(word: str) -> int | None:
+    k = unicodedata.normalize("NFKD", word.lower())
+    k = "".join(ch for ch in k if not unicodedata.combining(ch))
+    return _MONTHS.get(k[:4]) or _MONTHS.get(k[:3])
 
 
 def parse_date(value: str, day_first: bool | None = None) -> datetime | None:
     v = (value or "").strip()
-    if not v:
+    if not v or len(v) > 80:
         return None
-    v = _TZ_SUFFIX.sub("", v)
     if re.fullmatch(r"\d{5}(\.\d+)?", v) and 30_000 <= float(v) <= 80_000:
         # A spreadsheet date serial (days since 30 Dec 1899) that lost its date format, e.g. 46299 = 2026-10-03.
         return datetime(1899, 12, 30, tzinfo=timezone.utc) + timedelta(days=float(v))
-    try:
-        dt = datetime.fromisoformat(v.replace("Z", "+00:00"))
-        # The clock time as the platform shows it (an offset is dropped), so days add up like in the seller's own dashboard.
-        return dt.replace(tzinfo=timezone.utc)
-    except ValueError:
-        pass
-    v = re.sub(r"\s+[+-]\d{2}:?\d{2}$", "", v)  # strip "+0100" style offsets
-    formats = _DATE_FORMATS
-    if day_first is False:
-        formats = [f for f in formats if not f.startswith("%d/")]
-    elif day_first is True:
-        formats = [f for f in formats if not f.startswith("%m/")]
-    for fmt in formats:
+    if re.fullmatch(r"1\d{9}(\d{3})?", v):  # seconds or milliseconds since 1970
+        return datetime.fromtimestamp(int(v.ljust(13, "0")) / 1000, timezone.utc)
+    hh = mi = ss = 0
+    # The clock time as the platform shows it (an offset is dropped), so days add up like in the seller's own dashboard.
+    t = _TIME.search(v)
+    if t:
+        hh, mi, ss = int(t[1]), int(t[2]), int(t[3] or 0)
+        if t[4]:
+            pm = t[4].lower() == "p"
+            hh = (12 if pm else 0) if hh == 12 else hh + 12 if pm else hh
+        v = v[: t.start()]
+    else:
+        v = _TZ_SUFFIX.sub("", v)
+    v = re.sub(r"^(mon|tue|wed|thu|fri|sat|sun)[a-z]*[.,]*\s+", "", v, flags=re.I)
+    v = re.sub(r"(\d)(st|nd|rd|th)\b", r"\1", v, flags=re.I)
+    v = re.sub(r"[\s,]+$", "", re.sub(r"\s+de\s+", " ", v, flags=re.I)).strip()
+
+    def at(y: str, mon: int, day: str | int) -> datetime | None:
+        year = int(y) + 2000 if int(y) < 100 else int(y)
         try:
-            return datetime.strptime(v, fmt).replace(tzinfo=timezone.utc)
+            return datetime(year, mon, int(day), hh, mi, ss, tzinfo=timezone.utc)
         except ValueError:
-            continue
+            return None
+
+    m = re.fullmatch(r"(20\d{2}|19\d{2})(\d{2})(\d{2})", v) or re.fullmatch(r"(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})", v)
+    if m:
+        return at(m[1], int(m[2]), m[3])
+    m = re.fullmatch(r"(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})", v)
+    if m:
+        a, b = int(m[1]), int(m[2])
+        return at(m[3], a, b) if b > 12 or (day_first is False and a <= 12) else at(m[3], b, a)
+    m = re.fullmatch(r"([^\d\s.,-]{3,10})\.?[\s-]*(\d{1,2}),?[\s-]+(\d{4}|\d{2})", v)
+    if m and _month_of(m[1]):
+        return at(m[3], _month_of(m[1]), m[2])
+    m = re.fullmatch(r"(\d{1,2})\.?[\s-]*([^\d\s.,-]{3,10})[.,]?[\s-]*(\d{4}|\d{2})", v)
+    if m and _month_of(m[2]):
+        return at(m[3], _month_of(m[2]), m[1])
     return None
 
 
 def guess_day_first(values: Iterable[str]) -> bool | None:
     """Decide between 03/04/2026 = 3 April (UK) or 4 March (US) from the whole column."""
     first_over_12 = second_over_12 = False
+    firsts: set[int] = set()
+    seconds: set[int] = set()
+    seen: set[str] = set()
     for v in values:
         m = re.match(r"\s*(\d{1,2})[/.-](\d{1,2})[/.-]\d{2,4}", v or "")
         if not m:
@@ -433,22 +499,35 @@ def guess_day_first(values: Iterable[str]) -> bool | None:
         a, b = int(m.group(1)), int(m.group(2))
         first_over_12 |= a > 12
         second_over_12 |= b > 12
+        firsts.add(a)
+        seconds.add(b)
+        seen.add(m.group(0))
     if first_over_12 and not second_over_12:
         return True
     if second_over_12 and not first_over_12:
         return False
+    if first_over_12 or not seen:
+        return None
+    # Every number is 12 or lower. Sales can't be in the future, and days change more often than months.
+    latest = datetime.now(timezone.utc) + timedelta(days=1)
+    day_late, month_late = (any((d := parse_date(v, first)) and d > latest for v in seen) for first in (True, False))
+    if day_late != month_late:
+        return month_late
+    most, least = max(len(firsts), len(seconds)), min(len(firsts), len(seconds))
+    if most >= 3 and most >= 2 * least:
+        return len(firsts) > len(seconds)
     return None
 
 
-_NUM = re.compile(r"-?\d+(?:[.,]\d+)*")
+_NUM = re.compile(r"\d+(?:[.,]\d+)*")
 
 
-def parse_number(value: str) -> float | None:
+def parse_number(value: str, decimal_comma: bool = False) -> float | None:
     v = (value or "").strip()
     if not v:
         return None
-    neg = v.startswith("(") and v.endswith(")")
-    m = _NUM.search(v.replace(" ", "").replace(" ", ""))
+    neg = (v.startswith("(") and v.endswith(")")) or bool(re.match(r"[^\d]*[-\u2212]", v)) or bool(re.search(r"\d-$", v))
+    m = _NUM.search(re.sub(r"[\s'\u2019]", "", v))
     if not m:
         return None
     s = m.group(0)
@@ -456,12 +535,29 @@ def parse_number(value: str) -> float | None:
         s = s.replace(",", "") if s.rfind(".") > s.rfind(",") else s.replace(".", "").replace(",", ".")
     elif "," in s:
         # "1,234" (thousands) vs "12,50" (decimal comma)
-        s = s.replace(",", "") if re.fullmatch(r"-?\d{1,3}(,\d{3})+", s) else s.replace(",", ".")
+        s = s.replace(",", "") if re.fullmatch(r"\d{1,3}(,\d{3})+", s) and not decimal_comma else s.replace(",", ".", 1)
+    elif re.fullmatch(r"\d{1,3}(\.\d{3}){2,}", s) or (decimal_comma and re.fullmatch(r"\d{1,3}\.\d{3}", s)):
+        s = s.replace(".", "")
     try:
         n = float(s)
     except ValueError:
         return None
     return -n if neg else n
+
+
+def uses_decimal_comma(values: Iterable[str]) -> bool:
+    """Whether the file writes 12,50 (so 1.250 is one thousand two hundred and fifty)."""
+    comma = False
+    for v in values:
+        if re.search(r"\d\.\d{1,2}(?!\d)", v):
+            return False
+        comma = comma or bool(re.search(r"\d,\d{1,2}(?!\d)", v))
+    return comma
+
+
+def is_cancelled(status: str) -> bool:
+    """An order that's only partly refunded still counts."""
+    return bool(status) and bool(SKIP_STATUS.search(status)) and not re.search("partial", status, re.I)
 
 
 def _slug(text: str) -> str:
@@ -539,6 +635,7 @@ def extract(rows: list[list[str]], a: Analysis) -> Extracted:
     out = Extracted()
     body = rows[a.header_row + 1 :]
     m = a.mapping
+    comma = uses_decimal_comma(_get(r, m, role) for r in body[:2000] for role in ("unit_price", "line_total", "cost"))
     if a.kind == "orders":
         day_first = guess_day_first(_get(r, m, "date") for r in body[:2000])
         if day_first is None and a.platform in MONTH_FIRST_PLATFORMS:
@@ -550,7 +647,7 @@ def extract(rows: list[list[str]], a: Analysis) -> Extracted:
         seen: dict[str, int] = {}
         latest_ok = datetime.now(timezone.utc) + timedelta(days=1)  # time zones can put today's orders on "tomorrow"
         for i, r in enumerate(body, start=a.header_row + 2):
-            if _row_is_footer(r):
+            if _row_is_footer(r, _get(r, m, "date")):
                 continue
             # Shopify fills order-level columns (date, status) only on an order's first row.
             order_ref = _get(r, m, "order_id") or last_order
@@ -558,7 +655,7 @@ def extract(rows: list[list[str]], a: Analysis) -> Extracted:
             last_order, last_date_raw = order_ref, raw_date
             status = _get(r, m, "status")
             cancelled = cancelled_col is not None and cancelled_col < len(r) and r[cancelled_col].strip()
-            if cancelled or (status and SKIP_STATUS.search(status)) or (order_ref and order_ref in cancelled_orders):
+            if cancelled or is_cancelled(status) or (order_ref and order_ref in cancelled_orders):
                 if order_ref:
                     cancelled_orders.add(order_ref)
                 out.skipped_cancelled += 1
@@ -566,9 +663,12 @@ def extract(rows: list[list[str]], a: Analysis) -> Extracted:
             name = _get(r, m, "name")
             key, sku = product_key(_get(r, m, "sku"), _get(r, m, "item_id"), name, a.platform)
             qty_raw = _get(r, m, "quantity")
-            qty = parse_number(qty_raw) if qty_raw else 1.0
+            qty = parse_number(qty_raw, comma) if qty_raw else 1.0
+            if key and qty is not None and qty < 0:  # a return, written as -1
+                out.skipped_cancelled += 1
+                continue
             when = parse_date(raw_date, day_first)
-            price = parse_number(_get(r, m, "unit_price"))
+            price = parse_number(_get(r, m, "unit_price"), comma)
             reason = (
                 "no product name or SKU" if not key
                 else "no readable date" if when is None
@@ -584,7 +684,7 @@ def extract(rows: list[list[str]], a: Analysis) -> Extracted:
                     out.problems.append(f"Row {i}: {reason}")
                 continue
             quantity = int(round(qty))
-            total = parse_number(_get(r, m, "line_total"))
+            total = parse_number(_get(r, m, "line_total"), comma)
             if a.platform in LINE_TOTAL_PRICE_PLATFORMS and price is not None:
                 price = price / quantity
             if price is None and total is not None:
@@ -604,7 +704,7 @@ def extract(rows: list[list[str]], a: Analysis) -> Extracted:
                 )
             )
             # Many sellers keep cost, category and supplier in the same sheet: the newest row of each product counts.
-            cost = parse_number(_get(r, m, "cost"))
+            cost = parse_number(_get(r, m, "cost"), comma)
             cost = cost if cost is not None and 0 < cost <= MAX_UNIT_PRICE else None
             category, supplier = _get(r, m, "category"), _get(r, m, "supplier")
             had = out.details.get(key)
@@ -617,21 +717,21 @@ def extract(rows: list[list[str]], a: Analysis) -> Extracted:
             out.last_date = when if out.last_date is None or when > out.last_date else out.last_date
     else:
         for i, r in enumerate(body, start=a.header_row + 2):
-            if _row_is_footer(r):
+            if _row_is_footer(r, ""):
                 continue
             name = _get(r, m, "name")
             key, sku = product_key(_get(r, m, "sku"), _get(r, m, "item_id"), name, a.platform)
             if not key:
                 out.skipped_invalid += 1
                 continue
-            stock = parse_number(_get(r, m, "stock"))
+            stock = parse_number(_get(r, m, "stock"), comma)
             lead = parse_number(_get(r, m, "lead_time_days"))
             out.stock.append(
                 StockRecord(
                     key=key, sku=sku, name=name or sku,
                     stock=int(round(stock)) if stock is not None else None,
-                    price=parse_number(_get(r, m, "unit_price")),
-                    cost=parse_number(_get(r, m, "cost")),
+                    price=parse_number(_get(r, m, "unit_price"), comma),
+                    cost=parse_number(_get(r, m, "cost"), comma),
                     category=_get(r, m, "category"), supplier=_get(r, m, "supplier"),
                     lead_time_days=int(lead) if lead is not None and 0 <= lead <= 180 else None,
                 )
@@ -655,7 +755,13 @@ def extract(rows: list[list[str]], a: Analysis) -> Extracted:
     return out
 
 
-def _row_is_footer(r: list[str]) -> bool:
+_TOTAL = re.compile(r"\s*((grand|sub|overall|gesamt)\s*-?\s*)?(totals?|totale?n?|summe|suma|totaal|somme|gesamt)\s*:?\s*", re.I)
+
+
+def _row_is_footer(r: list[str], date: str) -> bool:
+    """A totals line or a note under the table: no date of its own, and it says so."""
+    if not date and any(_TOTAL.fullmatch(c) for c in r):
+        return True
     joined = " ".join(r).lower()
     return bool(re.search(r"record\(s\) downloaded|seller id :|^total\b|^totals\b", joined)) and sum(1 for c in r if c) <= 3
 
@@ -677,6 +783,8 @@ def summary(a: Analysis, x: Extracted) -> dict:
         if a.platform == "spreadsheet":
             headline = f"We found {plural(len(x.stock), 'product')} with stock levels."
     notes = []
+    if a.kind == "orders" and "quantity" not in a.mapping:
+        notes.append("There is no quantity column, so every row counts as 1 sold.")
     if x.skipped_cancelled:
         notes.append(f"{plural(x.skipped_cancelled, 'cancelled or refunded order')} will be left out.")
     if x.skipped_invalid:

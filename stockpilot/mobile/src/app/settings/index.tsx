@@ -7,6 +7,7 @@ import { useStoreSettings } from '@/components/setting-rows';
 import { Badge, Button, Card, Input, ListCard, ListRow, Row, Screen, Section, T } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { SERVER_ENABLED } from '@/lib/api';
+import { connections } from '@/lib/connect';
 import { useAuth } from '@/lib/auth';
 import { ago, count, money, num } from '@/lib/format';
 import { notificationsOn, notificationsSupported } from '@/lib/notify';
@@ -34,6 +35,7 @@ const FIND: { title: string; words: string; href: string; icon: IconName; phone?
   { title: 'App lock', words: 'fingerprint face id pin password security passcode', href: '/settings/privacy', icon: 'lock', phone: true },
   { title: 'Hide amounts', words: 'privacy money mask secret', href: '/settings/privacy', icon: 'eyeOff' },
   { title: 'Import sales or stock', words: 'upload csv excel file ebay amazon', href: '/import', icon: 'box' },
+  { title: 'Connected shops and sheets', words: 'link sync google sheet shopify woocommerce api automatic update disconnect connection', href: '/connect', icon: 'bolt' },
   { title: 'Stock and costs', words: 'count inventory cost price many bulk', href: '/stock-counts', icon: 'pencil' },
   { title: 'Save a backup', words: 'export copy new phone transfer safe', href: '/settings/backup', icon: 'save' },
   { title: 'Restore a backup', words: 'new phone transfer import', href: '/settings/backup', icon: 'save' },
@@ -57,10 +59,14 @@ export default function SettingsScreen() {
   const prefs = usePrefs();
   const [query, setQuery] = useState('');
   const [notify, setNotify] = useState<boolean | null>(null);
-  useFocusEffect(useCallback(() => void notificationsOn().then(setNotify), []));
+  const [linked, setLinked] = useState(0);
+  useFocusEffect(useCallback(() => {
+    void notificationsOn().then(setNotify);
+    void connections().then((c) => setLinked(c.length));
+  }, []));
 
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const all = FIND.filter((f) => !(f.phone && Platform.OS === 'web') && (local || !/^\/settings\/(money|stock|suppliers|backup|data|archived)/.test(f.href)));
+  const all = FIND.filter((f) => !(f.phone && Platform.OS === 'web') && (local || !/^\/settings\/(money|stock|suppliers|backup|data|archived)|^\/connect/.test(f.href)));
   const found = words.length ? all.filter((f) => words.every((w) => `${f.title} ${f.words}`.toLowerCase().includes(w))) : [];
   const b = user?.billing, pro = b?.plan === 'pro';
 
@@ -120,6 +126,7 @@ export default function SettingsScreen() {
           <Section title="Your data">
             <ListCard>
               <ListRow first icon="list" title="Import sales or stock" onPress={() => router.push('/import')} />
+              {local ? <ListRow icon="bolt" title="Connected shops and sheets" value={linked ? String(linked) : undefined} onPress={() => router.push('/connect')} /> : null}
               <ListRow icon="pencil" title="Stock and costs" onPress={() => router.push('/stock-counts')} />
               {local ? (
                 <>

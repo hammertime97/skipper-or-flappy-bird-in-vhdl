@@ -85,7 +85,7 @@ def test_future_dates_typos_and_refunds_are_left_out():
         ["2026-10-04", "A", "1", "99999999"],
     ]
     x = importer.extract(rows, importer.analyse(rows))
-    assert [o.quantity for o in x.orders] == [2] and x.skipped_invalid == 4
+    assert [o.quantity for o in x.orders] == [2] and x.skipped_invalid == 3 and x.skipped_cancelled == 1
     assert any("future" in p for p in x.problems)
 
 
