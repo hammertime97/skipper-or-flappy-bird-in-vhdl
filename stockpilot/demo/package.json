@@ -1,0 +1,14 @@
+{
+  "name": "stockpilot-demo",
+  "version": "1.0.0",
+  "description": "Turns a shop's sales file into weekly forecasts and reorder dates, in the browser.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node scripts/serve.js",
+    "test": "node --test",
+    "benchmark": "node scripts/benchmark.js",
+    "sample": "node scripts/make-sample.js"
+  },
+  "engines": { "node": ">=20" }
+}

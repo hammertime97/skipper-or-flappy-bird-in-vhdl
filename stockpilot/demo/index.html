@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StockPilot demo: know what to reorder, and when</title>
+<meta name="description" content="Turns a shop's sales file into weekly forecasts and reorder dates, in the browser.">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <img src="icon.svg" alt="" width="44" height="44">
+  <div>
+    <h1>StockPilot <span>demo</span></h1>
+    <p>Know what to reorder, and when.</p>
+  </div>
+</header>
+<main>
+  <section class="import" id="drop">
+    <div>
+      <strong id="source">Loading the sample shop…</strong>
+      <p id="note" role="status"></p>
+    </div>
+    <div class="buttons">
+      <label class="button">Use my own sales file<input type="file" id="file" accept=".csv,.txt,.tsv"></label>
+      <button type="button" class="button plain" id="sample" hidden>Back to the sample shop</button>
+    </div>
+  </section>
+  <section class="tiles" id="tiles" aria-label="Summary"></section>
+  <section class="columns">
+    <div class="card">
+      <h2>What to order</h2>
+      <div class="scroll"><table id="products"><thead><tr><th scope="col">Product</th><th scope="col" class="n">Sells next week</th><th scope="col" class="n">In stock</th><th scope="col" class="n">Lasts</th><th scope="col">What to do</th></tr></thead><tbody></tbody></table></div>
+    </div>
+    <div class="card" id="detail" aria-live="polite"></div>
+  </section>
+</main>
+<footer>Your file is read in this browser and never uploaded. The sample shop is made up.</footer>
+<noscript>This demo needs JavaScript.</noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>
